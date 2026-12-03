@@ -72,7 +72,9 @@ grep -F "  $(basename "$archive")" "$checksum" >/dev/null
 mkdir -p "$release_root" "$incoming"
 stage=$(mktemp -d "$incoming/${sha}.XXXXXX")
 rollback=''
-cleanup() { rm -rf "$stage"; rm -f "$root/run.sh.new" "$current.new"; }
+probe_health=''
+probe_caps=''
+cleanup() { rm -rf "$stage"; rm -f "$root/run.sh.new" "$current.new" "$probe_health" "$probe_caps"; }
 trap cleanup EXIT
 while IFS= read -r entry; do
   case "$entry" in
@@ -109,9 +111,8 @@ else
   mv "$stage" "$release"
 fi
 test -s "$release/run.sh"
-# Keep the host Supervisor entrypoint tied to the exact release being started.
-# The release root is on NFS and writing a second file in its quota-limited
-# parent can fail at close(2), so use an atomic symlink to the validated file.
+# Keep the service entrypoint tied to the exact release being started via an
+# atomic symlink to the validated file inside that release directory.
 rm -f "$root/run.sh.new"
 ln -s "$release/run.sh" "$root/run.sh.new"
 mv -Tf "$root/run.sh.new" "$root/run.sh"
@@ -140,31 +141,28 @@ if ! systemctl restart "$service_unit"; then
   rollback_current
   exit 1
 fi
-# This host keeps `proxy=http://127.0.0.1:7897` in /root/.curlrc, so every plain
-# curl here — including these loopback probes — is sent through the shared proxy
-# that all other services on the box also use. Under load that leg adds seconds
-# (measured 0.2-0.3s idle, >5s congested) on top of a loopback round trip that
-# is really ~1ms, which is enough to make a healthy release look dead. The app
-# is on 127.0.0.1, so bypass the proxy explicitly and keep the probe honest.
+# Even on hosts with a local curlrc proxy, loopback health/capabilities checks
+# must bypass the proxy so local readiness reflects only the OneImage process.
 curl_probe() { curl --noproxy '*' "$@"; }
-# A cold start on this host can take several seconds before the first HTTP
-# response lands (NFS-backed bundle + SQLite open), so a single short probe is
-# guaranteed to misjudge a healthy release. Probe with a bounded retry budget
-# instead, and still fail closed (rollback) when the app never becomes healthy.
+# A cold start (ORT model prewarm + SQLite open) can take several seconds
+# before the first HTTP response lands, so probe with a bounded retry budget
+# and fail closed (rollback) when the app never becomes healthy.
+probe_health=$(mktemp /tmp/oneimage-health.XXXXXX.json)
+probe_caps=$(mktemp /tmp/oneimage-caps.XXXXXX.json)
 health_code=''
 for attempt in $(seq 1 20); do
-  health_code=$(curl_probe --silent --max-time 10 -o /tmp/oneimage-health.json -w '%{http_code}' "$health_url" 2>/dev/null) || health_code=''
+  health_code=$(curl_probe --silent --max-time 10 -o "$probe_health" -w '%{http_code}' "$health_url" 2>/dev/null) || health_code=''
   if [ "$health_code" = 200 ] || [ "$health_code" = 503 ]; then
-    grep -Eq '"status":"(ok|degraded)"' /tmp/oneimage-health.json 2>/dev/null && break
+    grep -Eq '"status":"(ok|degraded)"' "$probe_health" 2>/dev/null && break
   fi
   [ "$attempt" -lt 20 ] && sleep 2
 done
 case "$health_code" in 200|503) ;; *) rollback_current; exit 1 ;; esac
-grep -Eq '"status":"(ok|degraded)"' /tmp/oneimage-health.json || { rollback_current; exit 1; }
+grep -Eq '"status":"(ok|degraded)"' "$probe_health" || { rollback_current; exit 1; }
 capabilities_ok=''
 for attempt in $(seq 1 10); do
-  if curl_probe --fail --silent --show-error --max-time 5 "$capabilities_url" >/tmp/oneimage-capabilities.json 2>/dev/null \
-    && grep -q '"maxInputBytes"' /tmp/oneimage-capabilities.json     && grep -q '"smartErase"' /tmp/oneimage-capabilities.json; then
+  if curl_probe --fail --silent --show-error --max-time 5 "$capabilities_url" >"$probe_caps" 2>/dev/null \
+    && grep -q '"maxInputBytes"' "$probe_caps"     && grep -q '"smartErase"' "$probe_caps"; then
     capabilities_ok=1
     break
   fi

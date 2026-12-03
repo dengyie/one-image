@@ -601,4 +601,33 @@ describe('private baseUrl direct dispatcher and same-origin media', () => {
     expect(() => resolveMediaUrl('http://127.0.0.1:18000/v1/media/images/img_1', noOriginProvider, '图片'))
       .toThrow(/mediaOrigin/)
   })
+
+  it('sends Authorization only for same-origin media URLs and drops it on protocol downgrade', async () => {
+    const authHeaders: Record<string, string | undefined> = {}
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/chat/completions')) {
+        return chatReply('![ok](https://api.example.com/files/ok.png)')
+      }
+      const headers = (init?.headers ?? {}) as Record<string, string | undefined>
+      authHeaders[url] = headers.Authorization
+      return new Response(PNG_BYTES, { status: 200, headers: { 'content-type': 'image/png' } })
+    }) as unknown as typeof fetch
+
+    await generateImages(provider({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-secret' }), { model: 'grok-imagine-image', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
+    expect(authHeaders['https://api.example.com/files/ok.png']).toBe('Bearer sk-secret')
+
+    const downgradeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/chat/completions')) {
+        return chatReply('![downgrade](http://api.example.com/files/downgrade.png)')
+      }
+      const headers = (init?.headers ?? {}) as Record<string, string | undefined>
+      authHeaders[url] = headers.Authorization
+      return new Response(PNG_BYTES, { status: 200, headers: { 'content-type': 'image/png' } })
+    }) as unknown as typeof fetch
+
+    await generateImages(provider({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-secret' }), { model: 'grok-imagine-image', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), downgradeFetch)
+    expect(authHeaders['http://api.example.com/files/downgrade.png']).toBeUndefined()
+  })
 })

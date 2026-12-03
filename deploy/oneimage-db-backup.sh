@@ -7,8 +7,8 @@
 set -uo pipefail
 umask 077
 
-DB=${ONEIMAGE_DB_PATH:-/personal/pxed/oneimage/data/oneimage.db}
-DEST=${ONEIMAGE_BACKUP_DIR:-/personal/pxed/backups/oneimage}
+DB=${ONEIMAGE_DB_PATH:-/opt/oneimage/data/oneimage.db}
+DEST=${ONEIMAGE_BACKUP_DIR:-/opt/oneimage/backups}
 KEEP=${ONEIMAGE_BACKUP_KEEP:-7}
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }

@@ -289,7 +289,7 @@ const FANOUT_LIMIT = 3
 async function fetchImageBytes(url: URL, provider: ImagegenProviderConfig, signal: AbortSignal, fetchImpl: typeof fetch): Promise<GeneratedImage> {
   // The key stays on the operator's own upstream host; third-party CDN hosts
   // and the media origin get an unauthenticated download.
-  const apiKey = url.host === new URL(provider.baseUrl).host ? provider.apiKey : null
+  const apiKey = url.origin === new URL(provider.baseUrl).origin ? provider.apiKey : null
   const response = await upstreamFetch(fetchImpl, url.toString(), {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     signal,
@@ -309,7 +309,7 @@ function mimeOf(contentType: string | null | undefined): string {
 // Video download path: same guards as the image one, a larger byte ceiling and
 // a container-sniffed mime instead of image dimensions.
 async function fetchVideoBytes(url: URL, provider: ImagegenProviderConfig, signal: AbortSignal, fetchImpl: typeof fetch): Promise<VideoGenResult> {
-  const apiKey = url.host === new URL(provider.baseUrl).host ? provider.apiKey : null
+  const apiKey = url.origin === new URL(provider.baseUrl).origin ? provider.apiKey : null
   const response = await upstreamFetch(fetchImpl, url.toString(), {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     signal,

@@ -364,10 +364,7 @@ export function registerImagegenRoutes(app: FastifyInstance, db: DatabaseSync, o
         })
       }
       if (err instanceof Error && err.name === 'TimeoutError') {
-        // Deliberately no subUsage refund here, unlike the image surface: a
-        // video job is a long-running single attempt (up to 10 min) whose
-        // upstream may still deliver after the client-side give-up, so the
-        // charge stays — pinned by the videogen-route "still billed" test.
+        // Caption is unbilled against imagegen_usage, so no usage refund is needed.
         return reply.status(504).send({ error: 'upstream_timeout', message: '描述超时，请稍后重试' })
       }
       return reply.status(502).send({ error: 'upstream_error', message: '描述请求失败，请稍后重试' })
