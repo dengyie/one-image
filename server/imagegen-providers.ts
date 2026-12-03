@@ -253,20 +253,33 @@ function isConnectPhaseFailure(err: unknown): boolean {
   return /ConnectTimeoutError|socket disconnected before secure TLS|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|connect timeout/i.test(text)
 }
 
-async function upstreamFetch(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+// A media origin or private/mesh baseUrl must be reached directly. The server
+// sets a global ProxyAgent from HTTPS_PROXY for its public upstreams, and
+// routing private/loopback hosts through that proxy depends on the proxy's own
+// policy (or fails outright) — so private hosts get their own direct agent.
+const directDispatcher = new Agent({ connectTimeout: 30_000 })
+
+function withPrivateDirectDispatcher(url: string, init: RequestInit): RequestInit {
+  let parsed: URL
   try {
-    return await fetchImpl(url, init)
+    parsed = new URL(url)
+  } catch {
+    return init
+  }
+  if (!isPrivateHost(parsed.hostname)) return init
+  if ((init as { dispatcher?: unknown }).dispatcher !== undefined) return init
+  return { ...init, dispatcher: directDispatcher } as RequestInit & { dispatcher?: Agent }
+}
+
+async function upstreamFetch(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  const effectiveInit = withPrivateDirectDispatcher(url, init)
+  try {
+    return await fetchImpl(url, effectiveInit)
   } catch (err) {
     if (!isConnectPhaseFailure(err)) throw err
   }
-  return fetchImpl(url, init)
+  return fetchImpl(url, effectiveInit)
 }
-
-// A media origin rewritten to a loopback/mesh address must be reached
-// directly. The server sets a global ProxyAgent from HTTPS_PROXY for its
-// public upstreams, and routing 127.0.0.1 through that proxy depends on the
-// proxy's own loopback policy — so private origins get their own direct agent.
-const directDispatcher = new Agent()
 
 // Fan-out concurrency for the one-image-per-call dialects. Above this, extra
 // parallel calls add upstream pressure without shortening the wall clock, and
@@ -280,8 +293,7 @@ async function fetchImageBytes(url: URL, provider: ImagegenProviderConfig, signa
   const response = await upstreamFetch(fetchImpl, url.toString(), {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     signal,
-    ...(isPrivateHost(url.hostname) ? { dispatcher: directDispatcher } : {}),
-  } as RequestInit & { dispatcher?: Agent })
+  })
   if (!response.ok) {
     throw new ImagegenUpstreamError(`下载生成结果失败：HTTP ${response.status}`, response.status, 502)
   }
@@ -301,8 +313,7 @@ async function fetchVideoBytes(url: URL, provider: ImagegenProviderConfig, signa
   const response = await upstreamFetch(fetchImpl, url.toString(), {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     signal,
-    ...(isPrivateHost(url.hostname) ? { dispatcher: directDispatcher } : {}),
-  } as RequestInit & { dispatcher?: Agent })
+  })
   if (!response.ok) {
     throw new ImagegenUpstreamError(`下载生成视频失败：HTTP ${response.status}`, response.status, 502)
   }
@@ -428,6 +439,10 @@ export function resolveMediaUrl(rawUrl: string, provider: ImagegenProviderConfig
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ImagegenUpstreamError(`上游返回了不受支持的${kind}地址（${url.protocol}）`, 0, 502)
+  }
+  const baseUrl = new URL(provider.baseUrl)
+  if (url.host === baseUrl.host && url.protocol === baseUrl.protocol) {
+    return url
   }
   if (!isPrivateHost(url.hostname)) return assertSafeImageUrl(rawUrl, provider, kind)
   if (!provider.mediaOrigin) {

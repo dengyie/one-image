@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=/personal/pxed/oneimage
+root="${ONEIMAGE_ROOT:-/opt/oneimage}"
 release_root="$root/releases"
 incoming="$root/incoming"
 current="$root/current"
-supervisor_ctl="supervisorctl -c /personal/pxed/supervisord.conf"
+service_unit="oneimage.service"
 health_url="http://127.0.0.1:8877/healthz"
 capabilities_url="http://127.0.0.1:8877/api/v1/capabilities"
 
@@ -87,7 +87,9 @@ test -s "$stage/index.cjs"
 test -s "$stage/package.json"
 test -s "$stage/package-lock.json"
 chmod +x "$stage/run.sh"
-chmod 0711 "$root" "$release_root" "$incoming" "$stage" "$stage/dist" "$stage/dist/assets"
+chmod 0755 "$root"
+chmod 0711 "$release_root" "$incoming" "$stage"
+find "$stage/dist" -type d -exec chmod 0755 {} +
 find "$stage/dist" -type f -exec chmod 0644 {} +
 # The release archive ships a production node_modules built on the CI runner
 # (see the package job), so the constrained host never runs an install. Only
@@ -131,10 +133,10 @@ rollback_current() {
     ln -s "$rollback/run.sh" "$root/run.sh.new"
     mv -Tf "$root/run.sh.new" "$root/run.sh"
   fi
-  $supervisor_ctl restart oneimage || true
+  systemctl restart "$service_unit" || true
 }
 
-if ! $supervisor_ctl restart oneimage; then
+if ! systemctl restart "$service_unit"; then
   rollback_current
   exit 1
 fi

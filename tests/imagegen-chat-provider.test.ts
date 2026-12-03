@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildChatUserMessage,
+  captionImage,
   extractChatImageRefs,
   generateImages,
   generateVideo,
@@ -509,5 +510,95 @@ describe('connect-phase retry', () => {
     expect(result.mimeType).toBe('video/mp4')
     // chat POST + failed download + retried download
     expect(callsOf(fetchImpl)).toHaveLength(3)
+  })
+})
+
+describe('private baseUrl direct dispatcher and same-origin media', () => {
+  const b64 = PNG_BYTES.toString('base64')
+
+  it('attaches direct dispatcher for private/mesh baseUrl across image, video, and caption calls', async () => {
+    const seenDispatchers: { url: string; hasDispatcher: boolean }[] = []
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      seenDispatchers.push({ url, hasDispatcher: Boolean((init as { dispatcher?: unknown } | undefined)?.dispatcher) })
+      if (url.endsWith('/images/generations')) {
+        return new Response(JSON.stringify({ data: [{ b64_json: b64 }] }), { status: 200 })
+      }
+      if (url.includes(':generateContent')) {
+        return new Response(JSON.stringify({
+          candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: b64 } }, { text: 'a sunlit desk' }] } }],
+        }), { status: 200 })
+      }
+      return chatReply('![image](data:image/png;base64,AAAA)')
+    }) as unknown as typeof fetch
+
+    const meshProvider = provider({
+      type: 'openai-images',
+      baseUrl: 'http://10.144.144.32:3000/v1',
+      mediaOrigin: 'http://10.144.144.32:18000',
+      captionModel: 'gemini-3.8-flash',
+      modelSpecs: [
+        { id: 'gpt-image-2', dialect: 'openai-images', sizes: ['1024x1024'], fixedSizeNote: null, edit: false, editsStyle: 'multipart', note: null, timeoutMs: 90_000 },
+        { id: 'gemini-3.1-flash-image', dialect: 'gemini', sizes: [], fixedSizeNote: null, edit: false, editsStyle: 'multipart', note: null, timeoutMs: 90_000 },
+        { id: 'grok-imagine-image', dialect: 'openai-chat-image', sizes: [], fixedSizeNote: null, edit: false, editsStyle: 'multipart', note: null, timeoutMs: 90_000 },
+        { id: 'grok-imagine-video', dialect: 'openai-chat-video', sizes: [], fixedSizeNote: null, edit: false, editsStyle: 'multipart', note: null, timeoutMs: 90_000 },
+        { id: 'gemini-3.8-flash', dialect: 'openai-chat-image', sizes: [], fixedSizeNote: null, edit: false, editsStyle: 'multipart', captionOnly: true, note: null, timeoutMs: 30_000 },
+      ],
+    })
+
+    await generateImages(meshProvider, { model: 'gpt-image-2', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
+    await generateImages(meshProvider, { model: 'gemini-3.1-flash-image', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
+    await generateImages(meshProvider, { model: 'grok-imagine-image', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
+    const mp4 = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(8, 1)])
+    const videoFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      seenDispatchers.push({ url, hasDispatcher: Boolean((init as { dispatcher?: unknown } | undefined)?.dispatcher) })
+      if (url.endsWith('/chat/completions')) {
+        return chatReply('[video](http://10.144.144.32:3000/v1/media/videos/vid_1)')
+      }
+      return new Response(mp4, { status: 200, headers: { 'content-type': 'video/mp4' } })
+    }) as unknown as typeof fetch
+    await generateVideo(meshProvider, { model: 'grok-imagine-video', prompt: 'p' }, AbortSignal.timeout(5000), videoFetch)
+    const capFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      seenDispatchers.push({ url: String(input), hasDispatcher: Boolean((init as { dispatcher?: unknown } | undefined)?.dispatcher) })
+      return chatReply('a sunlit ceramic mug')
+    }) as unknown as typeof fetch
+    await captionImage(meshProvider, { mimeType: 'image/png', base64: b64 }, AbortSignal.timeout(5000), capFetch)
+
+    expect(seenDispatchers).toEqual([
+      { url: 'http://10.144.144.32:3000/v1/images/generations', hasDispatcher: true },
+      { url: 'http://10.144.144.32:3000/v1beta/models/gemini-3.1-flash-image:generateContent', hasDispatcher: true },
+      { url: 'http://10.144.144.32:3000/v1/chat/completions', hasDispatcher: true },
+      { url: 'http://10.144.144.32:3000/v1/chat/completions', hasDispatcher: true },
+      { url: 'http://10.144.144.32:3000/v1/media/videos/vid_1', hasDispatcher: true },
+      { url: 'http://10.144.144.32:3000/v1/chat/completions', hasDispatcher: true },
+    ])
+
+    const publicSeen: boolean[] = []
+    const publicFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      publicSeen.push(Boolean((init as { dispatcher?: unknown } | undefined)?.dispatcher))
+      return chatReply('![image](data:image/png;base64,AAAA)')
+    }) as unknown as typeof fetch
+    await generateImages(provider({ baseUrl: 'https://api.example.com/v1' }), { model: 'grok-imagine-image', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), publicFetch)
+    expect(publicSeen).toEqual([false])
+  })
+
+  it('preserves same-origin private baseUrl media links while rewriting foreign loopback links to mediaOrigin', () => {
+    const meshProvider = provider({
+      type: 'openai-images',
+      baseUrl: 'http://10.144.144.32:3000/v1',
+      mediaOrigin: 'http://10.144.144.32:18000',
+    })
+    expect(resolveMediaUrl('http://10.144.144.32:3000/v1/videos/clip_1/content', meshProvider, '视频').toString())
+      .toBe('http://10.144.144.32:3000/v1/videos/clip_1/content')
+    expect(resolveMediaUrl('http://127.0.0.1:18000/v1/media/images/img_1', meshProvider, '图片').toString())
+      .toBe('http://10.144.144.32:18000/v1/media/images/img_1')
+
+    const noOriginProvider = provider({
+      type: 'openai-images',
+      baseUrl: 'http://10.144.144.32:3000/v1',
+    })
+    expect(() => resolveMediaUrl('http://127.0.0.1:18000/v1/media/images/img_1', noOriginProvider, '图片'))
+      .toThrow(/mediaOrigin/)
   })
 })

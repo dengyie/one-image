@@ -5,7 +5,7 @@ set -euo pipefail
 # every file this process creates must stay private to the service account.
 umask 077
 
-root=/personal/pxed/oneimage
+root="${ONEIMAGE_ROOT:-/opt/oneimage}"
 current="$root/current"
 release=''
 for _ in {1..30}; do
@@ -30,13 +30,15 @@ mkdir -p -m 700 "$root/data"
 chmod 700 "$root/data" 2>/dev/null || true
 export ONEIMAGE_DB_PATH="${ONEIMAGE_DB_PATH:-$root/data/oneimage.db}"
 
-node_bin="/usr/local/bin/node"
+node_bin="/usr/bin/node"
 if [ -x "/opt/node24/bin/node" ]; then
   node_bin="/opt/node24/bin/node"
 elif [ -x "/opt/node-v24.22.1-linux-x64/bin/node" ]; then
   node_bin="/opt/node-v24.22.1-linux-x64/bin/node"
 elif [ -x "/opt/node-v22.21.1-linux-x64/bin/node" ]; then
   node_bin="/opt/node-v22.21.1-linux-x64/bin/node"
+elif [ -x "/usr/local/bin/node" ]; then
+  node_bin="/usr/local/bin/node"
 fi
 
 exec "$node_bin" "$release/index.cjs"

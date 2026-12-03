@@ -95,8 +95,8 @@ export function registerVideogenRoutes(app: FastifyInstance, db: DatabaseSync, o
     }
     addUsage(db, 'videogen_usage', clientKey, day, 1)
 
+    const startedAt = performance.now()
     try {
-      const startedAt = performance.now()
       const result = await generateVideo(
         provider,
         { model, prompt: cleanPrompt },
@@ -116,7 +116,13 @@ export function registerVideogenRoutes(app: FastifyInstance, db: DatabaseSync, o
         .status(200)
         .send(result.bytes)
     } catch (err: unknown) {
-      request.log.warn({ err }, 'videogen upstream call failed')
+      request.log.warn({
+        provider: provider.id,
+        model,
+        ms: Math.round(performance.now() - startedAt),
+        upstreamStatus: err instanceof ImagegenUpstreamError ? (err.upstreamStatus || undefined) : undefined,
+        err,
+      }, 'videogen upstream call failed')
       if (err instanceof ImagegenUpstreamError) {
         return reply.status(err.status).send({
           error: 'upstream_error',

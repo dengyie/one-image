@@ -116,12 +116,12 @@ jobs:
             oneimage-${{ github.sha }}.tar.gz.sha256
           if-no-files-found: error
 
-  deploy-pxed:
+  deploy-production:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: package
     # The deploy itself must stay serialized even though the workflow-level
     # group is now per-ref: two rapid main pushes would otherwise race the
-    # receiver's symlink flip and supervisor restart.
+    # receiver's symlink flip and service restart.
     concurrency:
       group: oneimage-production
       cancel-in-progress: false
@@ -137,8 +137,8 @@ jobs:
           name: oneimage-release-${{ github.sha }}
       - name: Configure SSH
         env:
-          DEPLOY_KEY: ${{ secrets.PXED_DEPLOY_KEY }}
-          KNOWN_HOSTS: ${{ secrets.PXED_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$DEPLOY_KEY"
@@ -147,9 +147,9 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/oneimage_deploy"
           printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/oneimage_deploy" "$HOME/.ssh/known_hosts"
-      - name: Upload release to pxed receiver
+      - name: Upload release to production receiver
         env:
-          DEPLOY_HOST: ${{ vars.PXED_DEPLOY_HOST }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail

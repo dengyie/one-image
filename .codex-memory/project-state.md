@@ -107,9 +107,16 @@ Select and contract-test the first AI image generation provider with explicit co
 ## Key Artifacts
 
 - Production: `https://image.mangoqwq.com`
-- Server: `/personal/pxed/oneimage`, Supervisor program `oneimage`
+- Server: `tencent-lh` (`/opt/oneimage`, systemd `oneimage.service` `:8877`, nginx `:3302`; migrated off decommissioned `pxed` on 2026-11-25)
 - Gateway package: `providers/content-provenance-gateway/` at v3 baseline `f6b4a23`
 - Canonical docs: `01.项目/OneImage/OneImage 文档索引.md`, `01.项目/OneImage/OneImage 开发文档.md`
+
+## 2026-12-04 生产生图 504 根因修复与 tencent-lh CI 对齐
+
+- **mesh 直连与同源媒体路由 (`server/imagegen-providers.ts`)**：`upstreamFetch` 对私网/mesh `baseUrl`（如 `http://10.144.144.32:3000/v1`）自动注入 `directDispatcher`（绕过 `HTTPS_PROXY` 香港代理与 Cloudflare 100s 边缘限制）；`resolveMediaUrl` 保留同源私有 `baseUrl` URL，避免误改写至 `mediaOrigin`。
+- **失败可观测性 (`server/imagegen-route.ts`, `server/videogen-route.ts`)**：catch 错误日志补充 `provider` / `model` / `ms` / `upstreamStatus`。
+- **CI/CD 对齐 tencent-lh**：`deploy/oneimage-run.sh` 默认 `ONEIMAGE_ROOT=/opt/oneimage` 与 `/usr/bin/node`；`deploy/oneimage-deploy-receiver.sh` 改为 `systemctl restart oneimage.service`；`.github/workflows/ci.yml` 的 `deploy-pxed` 迁为 `deploy-production`（`DEPLOY_HOST` / `DEPLOY_KEY` / `DEPLOY_KNOWN_HOSTS`）。
+- **外部宿主根因（`tebi`）**：`ip-pool` `Prober` 共享 `ssl.SSLContext` 消除每 client ~1.29MB RSS 泄漏导致的 `:9101` OOM 闪断；MangoApi 不可逆禁用前 先快照+双向 dry-run 后停用 0 成功死渠道（`#362/#367/#433/#305`）。
 
 ## 2026-11-12 LaMa 服务端化部署 + 宿主终局判定
 

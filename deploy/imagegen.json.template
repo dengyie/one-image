@@ -1,15 +1,16 @@
 {
   "providers": [
     {
-      "_README": "baseUrl 有两个候选：公网 https://api.mangoqwq.com/v1（默认，生产在用）；mesh 网关 http://10.144.144.32:3000/v1（2026-11-21 实测 pxed→tebi 不通，切换前必须先验证 mesh 连通性）。mesh-first 历史模板见 imagegen.json.template.bak-20261112-meshfirst。切换 baseUrl 是运维操作：改宿主 /personal/pxed/oneimage/imagegen.json 后 restart，不随 CI 部署。",
+      "_README": "生产跑在 tencent-lh（/opt/oneimage/imagegen.json + systemctl restart oneimage.service）。baseUrl 默认走 EasyTier mesh 直连 tebi 网关 http://10.144.144.32:3000/v1（绕过 HTTPS_PROXY 与 Cloudflare ~100s 限制）；公网备选 https://api.mangoqwq.com/v1。mediaOrigin 指向 tebi 本机 grok2api 10.144.144.32:18000。修改宿主 imagegen.json 后需重启服务，不随 CI 覆盖。",
       "id": "mangoapi",
       "name": "MangoApi 生图",
       "type": "openai-images",
-      "baseUrl": "https://api.mangoqwq.com/v1",
+      "baseUrl": "http://10.144.144.32:3000/v1",
       "apiKey": "REPLACE_WITH_PRODUCTION_NEWAPI_KEY",
       "timeoutMs": 95000,
-      "mediaOrigin": "http://127.0.0.1:18000",
-      "defaultModel": "grok-imagine-image",
+      "mediaOrigin": "http://10.144.144.32:18000",
+      "defaultModel": "gpt-image-1",
+      "captionModel": "gemini-3.8-flash",
       "models": [
         {
           "id": "grok-imagine-image",
@@ -17,7 +18,7 @@
           "edit": true,
           "editsStyle": "xai-json",
           "editModelId": "grok-imagine-image-edit",
-          "note": "最快 5-11s，尺寸三档真实可选；参考图走编辑专用模型 grok-imagine-image-edit（xAI JSON 方言）"
+          "note": "grok2api 有额度时 5-11s，额度耗尽自动回退 CPA 约 30s；支持参考图（xAI JSON 方言）"
         },
         {
           "id": "grok-imagine-image-2.0",
@@ -27,13 +28,13 @@
         {
           "id": "gpt-image-2",
           "sizes": ["1024x1024", "1536x1024", "1024x1536"],
-          "note": "约 44s，尊重尺寸"
+          "note": "约 34-44s，尊重尺寸，高冗余多渠道"
         },
         {
           "id": "gpt-image-1",
           "sizes": ["1024x1024", "1536x1024", "1024x1536"],
           "edit": true,
-          "note": "约 27-40s，尊重尺寸，支持参考图（multipart 原生方言）；2026-11-11 渠道恢复实测"
+          "note": "约 27-35s，尊重尺寸，支持参考图（multipart 原生方言）；mesh 直连实测稳定"
         },
         {
           "id": "gemini-3.1-flash-image",
@@ -52,6 +53,11 @@
           "id": "grok-imagine-video-1.5",
           "dialect": "openai-chat-video",
           "note": "约 50s 一段，同步返回"
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "dialect": "openai-chat-image",
+          "captionOnly": true
         }
       ],
       "disabledModels": [

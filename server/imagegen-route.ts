@@ -256,8 +256,8 @@ export function registerImagegenRoutes(app: FastifyInstance, db: DatabaseSync, o
     }
     addUsage(db, 'imagegen_usage', clientKey, day, count)
 
+    const startedAt = performance.now()
     try {
-      const startedAt = performance.now()
       const result = await generateImages(
         provider,
         { model, prompt: cleanPrompt, n: count, size: cleanSize, image },
@@ -290,7 +290,15 @@ export function registerImagegenRoutes(app: FastifyInstance, db: DatabaseSync, o
         elapsedMs,
       })
     } catch (err: unknown) {
-      request.log.warn({ err }, 'imagegen upstream call failed')
+      request.log.warn({
+        provider: provider.id,
+        model,
+        n: count,
+        mode: image ? 'image-to-image' : 'text-to-image',
+        ms: Math.round(performance.now() - startedAt),
+        upstreamStatus: err instanceof ImagegenUpstreamError ? (err.upstreamStatus || undefined) : undefined,
+        err,
+      }, 'imagegen upstream call failed')
       if (err instanceof ImagegenUpstreamError) {
         return reply.status(err.status).send({
           error: 'upstream_error',
@@ -335,13 +343,19 @@ export function registerImagegenRoutes(app: FastifyInstance, db: DatabaseSync, o
     }
     const provider = captionProviders[0]
     const spec = provider.modelSpecs.find((m) => m.id === provider.captionModel)
+    const startedAt = performance.now()
     try {
-      const startedAt = performance.now()
       const caption = await captionImage(provider, inputImage.image, AbortSignal.timeout(spec?.timeoutMs ?? 30_000), fetchImpl)
       request.log.info({ provider: provider.id, model: provider.captionModel, ms: Math.round(performance.now() - startedAt), chars: caption.length }, 'imagegen caption completed')
       return reply.status(200).send({ provider: provider.id, model: provider.captionModel, caption })
     } catch (err: unknown) {
-      request.log.warn({ err }, 'imagegen caption upstream call failed')
+      request.log.warn({
+        provider: provider.id,
+        model: provider.captionModel,
+        ms: Math.round(performance.now() - startedAt),
+        upstreamStatus: err instanceof ImagegenUpstreamError ? (err.upstreamStatus || undefined) : undefined,
+        err,
+      }, 'imagegen caption upstream call failed')
       if (err instanceof ImagegenUpstreamError) {
         return reply.status(err.status).send({
           error: 'upstream_error',
