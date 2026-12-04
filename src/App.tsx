@@ -4,7 +4,6 @@ import { exportEditor, planRenderDimensions, PREVIEW_MAX_EDGE, renderEditor, res
 import { createBrowserCanvasFactory, decodeEditorSource } from './infrastructure/editor-canvas'
 import type { OpenImageItem } from './components/editor/ImageListPanel'
 import { MAX_OPEN_IMAGES, findRootIdForSession } from './domain/working-set'
-import { formatBytes } from './domain/format'
 import { ImageListPanel } from './components/editor/ImageListPanel'
 import {
   type EditorState,
@@ -41,12 +40,23 @@ import {
 } from './infrastructure/provenance-client'
 import type { ProvenanceRouteResponse } from './infrastructure/provenance-client'
 import { CanvasViewport } from './components/editor/CanvasViewport'
-import { TopActionBar } from './components/editor/TopActionBar'
+import { StudioTopBar } from './components/editor/StudioTopBar'
 import { BottomDock, type ActiveTool } from './components/editor/BottomDock'
 import { EmptyDropzone } from './components/editor/EmptyDropzone'
-import { PointerRipples } from './components/ui/PointerRipples'
-import { UserNavCapsule } from './components/navigation/UserNavCapsule'
 import type { ImageGenOutcome } from './components/imagegen/ImageGenModal'
+import { useTheme } from './application/use-theme'
+import { useToastQueue } from './application/use-toast'
+import { useStudioShortcuts } from './application/use-studio-shortcuts'
+import { formatModKey, isEditableTarget, isMacPlatform, modKeyCaps } from './application/studio-shortcuts'
+import {
+  ActionSheet,
+  CommandPalette,
+  ShortcutsOverlay,
+  ToastStack,
+  type ActionSheetAction,
+  type CommandItem,
+  type ShortcutGroup,
+} from './components/kit'
 import { REFERENCE_MAX_EDGE, prepareReferenceImage, type ReferenceSource } from './application/imagegen-input'
 import { captionImage, fetchImagegenCapabilities } from './infrastructure/imagegen-client'
 import { isProvenanceDetected } from './infrastructure/provenance-client'
@@ -140,22 +150,6 @@ function LazyMount({ open, children }: { open: boolean; children: React.ReactNod
     if (open) setMounted(true)
   }, [open])
   return mounted ? <Suspense fallback={null}>{children}</Suspense> : null
-}
-
-function generateThumbnailFromSource(source: DecodedSource, maxEdge = 320): string {
-  if (typeof document === 'undefined') return ''
-  const scale = Math.min(1, maxEdge / Math.max(source.width, source.height))
-  const thumbW = Math.max(16, Math.round(source.width * scale))
-  const thumbH = Math.max(16, Math.round(source.height * scale))
-  const canvas = document.createElement('canvas')
-  canvas.width = thumbW
-  canvas.height = thumbH
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return ''
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'medium'
-  source.draw(ctx, thumbW, thumbH)
-  return canvas.toDataURL('image/webp', 0.8)
 }
 
 export function App() {
@@ -310,24 +304,26 @@ export function App() {
     [factory]
   )
 
-  // Toast feedback
-  const [toast, setToast] = useState<{ text: string; type: 'info' | 'success' | 'error' } | null>(null)
-  const toastTimerRef = useRef<number | null>(null)
+  const { themePreference, resolvedTheme, onThemeChange, setThemePreference } = useTheme()
+  const { toasts, pushToast, dismissToast } = useToastQueue(3)
+  const [showCommandPalette, setShowCommandPalette] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showMobileSheet, setShowMobileSheet] = useState(false)
+  const [, setViewportTick] = useState(0)
   // Mirror of the editor viewport's live pointer gesture (set by CanvasViewport).
   const editorGestureRef = useRef(false)
 
-  const showToast = useCallback((text: string, type: 'info' | 'success' | 'error' = 'info') => {
-    setToast({ text, type })
-    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null)
-      toastTimerRef.current = null
-    }, 3000)
-  }, [])
+  const showToast = useCallback(
+    (text: string, type: 'info' | 'success' | 'error' = 'info') => {
+      pushToast(text, type)
+    },
+    [pushToast],
+  )
 
-  // A pending hide timer must not outlive the component.
-  useEffect(() => () => {
-    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+  useEffect(() => {
+    const onResize = () => setViewportTick((t) => t + 1)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
 
   // Check current user session on load
@@ -737,7 +733,7 @@ export function App() {
     try {
       const { blob } = await exportImage('image/png', 100)
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      showToast('已复制图片到系统剪贴板！可以直接在微信/QQ等按 ⌘V 粘贴', 'success')
+      showToast(`已复制图片到系统剪贴板！可以直接在微信/QQ等按 ${formatModKey('V', isMacPlatform())} 粘贴`, 'success')
     } catch (err) {
       console.error('Copy to clipboard failed:', err)
       showToast('复制到剪贴板失败', 'error')
@@ -1432,79 +1428,91 @@ export function App() {
     }, 0)
   }, [localHistoryItems])
 
-  // Global Keyboard Shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return
-      }
+  const isOverlayOpen =
+    showCommandPalette ||
+    showShortcuts ||
+    showMobileSheet ||
+    showHistoryDrawer ||
+    showImageGenModal ||
+    showVideoGenModal ||
+    showAuthModal ||
+    showProfileModal
 
-      // Undo / Redo. Skipped while a pointer gesture is in flight: swapping
-      // the document underneath a live crop drag or stroke would stream the
-      // gesture's remaining events into the wrong document.
-      if (editorGestureRef.current) return
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.code === 'KeyZ') {
-        e.preventDefault()
-        handleUndo()
-        return
-      }
-      if ((e.metaKey || e.ctrlKey) && ((e.shiftKey && e.code === 'KeyZ') || e.code === 'KeyY')) {
-        e.preventDefault()
-        handleRedo()
-        return
-      }
-
-      // Copy to clipboard
-      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyC') {
-        if (file) {
-          e.preventDefault()
-          handleCopyToClipboard()
-        }
-        return
-      }
-
-      // Quick save
-      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') {
-        e.preventDefault()
-        handleQuickExport()
-        return
-      }
-
-      // Single key tool shortcuts
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (e.code === 'KeyC') setActiveTool((prev) => (prev === 'crop' ? 'none' : 'crop'))
-        else if (e.code === 'KeyB') setActiveTool((prev) => (prev === 'markup' ? 'none' : 'markup'))
-        else if (e.code === 'KeyM') setActiveTool((prev) => (prev === 'mosaic' ? 'none' : 'mosaic'))
-        else if (e.code === 'KeyT') setActiveTool((prev) => (prev === 'text' ? 'none' : 'text'))
-        else if (e.code === 'KeyF') setActiveTool((prev) => (prev === 'adjust' ? 'none' : 'adjust'))
-        else if (e.code === 'KeyW') setActiveTool((prev) => (prev === 'watermark' ? 'none' : 'watermark'))
-        else if (e.code === 'KeyO') setActiveTool((prev) => (prev === 'compress' ? 'none' : 'compress'))
-        else if (e.code === 'KeyH') {
-        flushPendingPersist()
-        setShowHistoryDrawer((v) => !v)
-      }
-        else if (e.code === 'Backslash') setIsComparingOriginal(true)
-        else if (e.code === 'Escape') setActiveTool('none')
-      }
+  const closeTopOverlay = useCallback((): boolean => {
+    if (showCommandPalette) {
+      setShowCommandPalette(false)
+      return true
     }
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Backslash') {
-        setIsComparingOriginal(false)
-      }
+    if (showShortcuts) {
+      setShowShortcuts(false)
+      return true
     }
-
-    window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('keyup', handleKeyUp)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('keyup', handleKeyUp)
+    if (showMobileSheet) {
+      setShowMobileSheet(false)
+      return true
     }
-    }, [file, handleUndo, handleRedo, handleCopyToClipboard, handleQuickExport, flushPendingPersist])
+    if (showAuthModal) {
+      setShowAuthModal(false)
+      return true
+    }
+    if (showProfileModal) {
+      setShowProfileModal(false)
+      return true
+    }
+    if (showImageGenModal) {
+      setShowImageGenModal(false)
+      setRegenSeed(null)
+      return true
+    }
+    if (showVideoGenModal) {
+      setShowVideoGenModal(false)
+      return true
+    }
+    if (showHistoryDrawer) {
+      setShowHistoryDrawer(false)
+      return true
+    }
+    return false
+  }, [
+    showAuthModal,
+    showCommandPalette,
+    showHistoryDrawer,
+    showImageGenModal,
+    showMobileSheet,
+    showProfileModal,
+    showShortcuts,
+    showVideoGenModal,
+  ])
 
-  // Global Paste listener (Cmd+V)
+  const handleToggleHistory = useCallback(() => {
+    flushPendingPersist()
+    setShowHistoryDrawer((v) => !v)
+  }, [flushPendingPersist])
+
+  useStudioShortcuts({
+    hasFile: Boolean(file),
+    isOverlayOpen,
+    gestureActiveRef: editorGestureRef,
+    onOpenCommandPalette: () => setShowCommandPalette((v) => !v),
+    onOpenShortcuts: () => setShowShortcuts((v) => !v),
+    onCloseTopOverlay: closeTopOverlay,
+    onClearTool: () => setActiveTool('none'),
+    onSelectTool: (tool) => setActiveTool((prev) => (prev === tool ? 'none' : tool)),
+    onUndo: handleUndo,
+    onRedo: handleRedo,
+    onCopy: () => void handleCopyToClipboard(),
+    onExport: () => void handleQuickExport(),
+    onToggleHistory: handleToggleHistory,
+    onCompareStart: () => setIsComparingOriginal(true),
+    onCompareEnd: () => setIsComparingOriginal(false),
+  })
+
+  // Global Paste listener (Cmd/Ctrl+V) — skipped when any overlay or editable control holds focus
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
+      if (isOverlayOpen || isEditableTarget(e.target as HTMLElement | null)) {
+        return
+      }
       if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
         const pasted = e.clipboardData.files[0]
         if (pasted.type.startsWith('image/')) {
@@ -1515,103 +1523,312 @@ export function App() {
     }
     window.addEventListener('paste', handlePaste)
     return () => window.removeEventListener('paste', handlePaste)
-  }, [loadFile])
+  }, [isOverlayOpen, loadFile])
+
+  const isMac = isMacPlatform()
+  const totalHistoryCount =
+    localHistoryItems.length +
+    cloudProjects.filter((c) => !localHistoryItems.some((l) => l.id === c.id || l.cloudId === c.id)).length
+
+  const commandItems = useMemo<CommandItem[]>(() => {
+    const modZ = formatModKey('Z', isMac)
+    const modS = formatModKey('S', isMac)
+    const modC = formatModKey('C', isMac)
+    const items: CommandItem[] = [
+      { id: 'open-file', label: '打开本地图片', hint: '导入图片或拖拽到工作台', icon: 'upload', group: '文件与视图' },
+      {
+        id: 'history',
+        label: '历史草稿抽屉',
+        hint: '管理本地与云端项目',
+        icon: 'clock',
+        group: '工作区',
+        shortcut: 'H',
+      },
+      {
+        id: 'shortcuts',
+        label: '快捷键速查',
+        hint: '查看全部键盘快捷键',
+        icon: 'keyboard',
+        group: '工作区',
+        shortcut: '?',
+      },
+      {
+        id: 'theme-next',
+        label: `切换外观模式（当前：${themePreference === 'dark' ? '深色暗房' : themePreference === 'light' ? '浅色工作台' : '跟随系统'}）`,
+        hint: '在深色暗房 / 浅色工作台 / 自动之间循环',
+        icon: themePreference === 'light' ? 'sun' : themePreference === 'dark' ? 'moon' : 'monitor',
+        group: '外观',
+      },
+    ]
+
+    if (imagegenEnabled) {
+      items.push({ id: 'ai-image', label: 'AI 文生图 / 图生图', hint: '使用云端图像模型生成或重绘', icon: 'sparkles', group: 'AI 创作' })
+    }
+    if (videogenEnabled) {
+      items.push({ id: 'ai-video', label: 'AI 视频生成', hint: '基于提示词生成短视频', icon: 'film', group: 'AI 创作' })
+    }
+
+    if (file && decodedSource && currentState) {
+      items.push(
+        { id: 'tool-crop', label: '裁剪与旋转', hint: '比例裁剪、旋转与翻转', icon: 'crop', group: '编辑工具', shortcut: 'C' },
+        { id: 'tool-markup', label: '画笔与几何标注', hint: '画笔、箭头与选框', icon: 'brush', group: '编辑工具', shortcut: 'B' },
+        { id: 'tool-mosaic', label: '马赛克与模糊遮挡', hint: '像素化或毛玻璃抹除敏感信息', icon: 'mosaic', group: '编辑工具', shortcut: 'M' },
+        { id: 'tool-text', label: '文字贴图', hint: '添加气泡或纯文本标注', icon: 'type', group: '编辑工具', shortcut: 'T' },
+        { id: 'tool-adjust', label: '滤镜调色', hint: '曝光、对比度、饱和度与胶片预设', icon: 'sliders', group: '编辑工具', shortcut: 'F' },
+        { id: 'tool-watermark', label: '水印与智能去水印', hint: '全图防盗水印、AI 局部擦除与溯源检测', icon: 'shield-check', group: '编辑工具', shortcut: 'W' },
+        { id: 'tool-compress', label: '压缩与格式转换', hint: '体积预估、WebP/PNG/AVIF 输出与 EXIF 剥离', icon: 'compress', group: '编辑工具', shortcut: 'O' },
+        { id: 'clean-watermark', label: '一键清隐形元数据与溯源', hint: '无损剥离 EXIF/XMP/C2PA 隐形信息', icon: 'shield-check', group: 'AI 创作' },
+        { id: 'undo', label: '撤销上一步', icon: 'undo', group: '编辑历史', shortcut: modZ },
+        { id: 'redo', label: '重做', icon: 'redo', group: '编辑历史', shortcut: isMac ? '⌘⇧Z' : 'Ctrl+Shift+Z' },
+        { id: 'revert', label: '重置全部修改与视口', icon: 'refresh', group: '编辑历史' },
+        { id: 'copy', label: '复制当前画面到剪贴板', icon: 'clipboard', group: '导出与分享', shortcut: modC },
+        { id: 'export', label: '导出当前格式图片', icon: 'download', group: '导出与分享', shortcut: modS },
+      )
+    }
+
+    if (currentUser) {
+      items.push({ id: 'profile', label: '个人中心与账号配额', icon: 'user', group: '账号' })
+    } else {
+      items.push({ id: 'auth', label: '登录 / 注册账号', hint: '同步云端草稿与 AI 生图配额', icon: 'user', group: '账号' })
+    }
+
+    return items
+  }, [currentState, currentUser, decodedSource, file, imagegenEnabled, isMac, themePreference, videogenEnabled])
+
+  const handleCommandSelect = useCallback(
+    (item: CommandItem) => {
+      switch (item.id) {
+        case 'open-file':
+          fileInputRef.current?.click()
+          break
+        case 'history':
+          flushPendingPersist()
+          setShowHistoryDrawer(true)
+          break
+        case 'shortcuts':
+          setShowShortcuts(true)
+          break
+        case 'theme-next': {
+          const order = ['dark', 'light', 'auto'] as const
+          const next = order[(order.indexOf(themePreference) + 1) % order.length]
+          setThemePreference(next)
+          break
+        }
+        case 'ai-image':
+          setShowImageGenModal(true)
+          break
+        case 'ai-video':
+          setShowVideoGenModal(true)
+          break
+        case 'tool-crop':
+          setActiveTool((prev) => (prev === 'crop' ? 'none' : 'crop'))
+          break
+        case 'tool-markup':
+          setActiveTool((prev) => (prev === 'markup' ? 'none' : 'markup'))
+          break
+        case 'tool-mosaic':
+          setActiveTool((prev) => (prev === 'mosaic' ? 'none' : 'mosaic'))
+          break
+        case 'tool-text':
+          setActiveTool((prev) => (prev === 'text' ? 'none' : 'text'))
+          break
+        case 'tool-adjust':
+          setActiveTool((prev) => (prev === 'adjust' ? 'none' : 'adjust'))
+          break
+        case 'tool-watermark':
+          setActiveTool((prev) => (prev === 'watermark' ? 'none' : 'watermark'))
+          break
+        case 'tool-compress':
+          setActiveTool((prev) => (prev === 'compress' ? 'none' : 'compress'))
+          break
+        case 'clean-watermark':
+          void handleOneClickCleanWatermark()
+          break
+        case 'undo':
+          handleUndo()
+          break
+        case 'redo':
+          handleRedo()
+          break
+        case 'revert':
+          handleRevert()
+          break
+        case 'copy':
+          void handleCopyToClipboard()
+          break
+        case 'export':
+          void handleQuickExport()
+          break
+        case 'profile':
+          setShowProfileModal(true)
+          break
+        case 'auth':
+          setShowAuthModal(true)
+          break
+      }
+    },
+    [
+      flushPendingPersist,
+      handleCopyToClipboard,
+      handleOneClickCleanWatermark,
+      handleQuickExport,
+      handleRedo,
+      handleRevert,
+      handleUndo,
+      setThemePreference,
+      themePreference,
+    ],
+  )
+
+  const shortcutGroups = useMemo<ShortcutGroup[]>(
+    () => [
+      {
+        id: 'global',
+        label: '全局与工作区',
+        items: [
+          { keys: modKeyCaps('K', isMac), label: '打开命令面板' },
+          { keys: ['?'], label: '显示快捷键速查' },
+          { keys: ['H'], label: '切换历史草稿抽屉' },
+          { keys: modKeyCaps('V', isMac), label: '直接粘贴剪贴板图片' },
+          { keys: ['Esc'], label: '关闭浮层或退出当前工具' },
+        ],
+      },
+      {
+        id: 'tools',
+        label: '编辑工具切换',
+        items: [
+          { keys: ['C'], label: '裁剪与旋转' },
+          { keys: ['B'], label: '标注与画笔' },
+          { keys: ['M'], label: '马赛克与模糊' },
+          { keys: ['T'], label: '文字贴图' },
+          { keys: ['F'], label: '滤镜调色' },
+          { keys: ['W'], label: '水印与智能去水印' },
+          { keys: ['O'], label: '压缩与格式转换' },
+        ],
+      },
+      {
+        id: 'canvas',
+        label: '画布与导出',
+        items: [
+          { keys: modKeyCaps('Z', isMac), label: '撤销' },
+          { keys: isMac ? ['⌘', '⇧', 'Z'] : ['Ctrl', 'Shift', 'Z'], label: '重做' },
+          { keys: ['\\'], label: '按住对比原图' },
+          { keys: modKeyCaps('C', isMac), label: '复制当前画面到剪贴板' },
+          { keys: modKeyCaps('S', isMac), label: '导出当前格式图片' },
+        ],
+      },
+    ],
+    [isMac],
+  )
+
+  const mobileActions = useMemo<ActionSheetAction[]>(() => {
+    const list: ActionSheetAction[] = [
+      {
+        id: 'history',
+        label: '历史草稿抽屉',
+        hint: `${totalHistoryCount} 个本地/云端草稿`,
+        icon: 'clock',
+      },
+      {
+        id: 'theme-cycle',
+        label: '切换浅色 / 深色主题',
+        hint: `当前：${themePreference === 'dark' ? '深色暗房' : themePreference === 'light' ? '浅色工作台' : '跟随系统'}`,
+        icon: themePreference === 'light' ? 'sun' : themePreference === 'dark' ? 'moon' : 'monitor',
+      },
+      { id: 'command', label: '打开命令面板', icon: 'search' },
+      { id: 'shortcuts', label: '快捷键速查', icon: 'keyboard' },
+    ]
+    if (file && decodedSource) {
+      if (imagegenEnabled) list.push({ id: 'ai-image', label: 'AI 文生图 / 图生图', icon: 'sparkles' })
+      if (videogenEnabled) list.push({ id: 'ai-video', label: 'AI 视频生成', icon: 'film' })
+      list.push({ id: 'clean-watermark', label: '一键清隐形元数据与溯源', icon: 'shield-check' })
+      list.push({ id: 'replace', label: '更换或打开新图片', icon: 'image' })
+      list.push({ id: 'revert', label: '还原全部编辑与视口', icon: 'refresh', tone: 'danger' })
+    }
+    if (currentUser) {
+      list.push({ id: 'profile', label: '个人中心', hint: currentUser.nickname || currentUser.username, icon: 'user' })
+    } else {
+      list.push({ id: 'auth', label: '登录 / 注册账号', icon: 'user' })
+    }
+    return list
+  }, [currentUser, decodedSource, file, imagegenEnabled, themePreference, totalHistoryCount, videogenEnabled])
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-zinc-950 select-none">
-      {/* WebGL Multi-Color Interactive Fluid Ripples Backdrop: only the empty
-          state ever shows it — the editor canvas covers it otherwise — so it
-          is unmounted while editing instead of running its WebGL rAF loop
-          behind opaque pixels. */}
-      {!file && (
-        <PointerRipples
-          className="fixed inset-0 pointer-events-none w-full h-full z-0"
-          opacity={0.58}
-          curl={13}
-          splatRadius={0.24}
-          densityDissipation={2.4}
-          velocityDissipation={1.6}
-          colorIntensity={0.26}
-          colorSaturation={0.72}
-          idleMs={4000}
-        />
-      )}
-
+    <div className="relative w-screen h-screen overflow-hidden bg-[var(--canvas-bg)] text-zinc-900 dark:text-zinc-100 select-none transition-colors">
       <input
         ref={fileInputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif"
         className="hidden"
         onChange={(e) => {
-          if (e.target.files && e.target.files[0]) {
-            void loadFile(e.target.files[0])
+          const picked = e.target.files?.[0]
+          e.target.value = ''
+          if (picked) {
+            void loadFile(picked)
           }
         }}
       />
 
-      {/* Floating Top-Right User & History Navigation Capsule */}
-      <UserNavCapsule
-        user={currentUser}
-        belowTopBar={Boolean(file && decodedSource)}
-        historyCount={
-          localHistoryItems.length +
-          cloudProjects.filter(
-            (c) => !localHistoryItems.some((l) => l.id === c.id || l.cloudId === c.id)
-          ).length
+      {/* Unified Floating Top Studio Capsule Bar */}
+      <StudioTopBar
+        hasImage={Boolean(file && decodedSource && currentState)}
+        fileName={file?.name}
+        fileSize={file?.size}
+        dimensions={decodedSource ? { width: decodedSource.width, height: decodedSource.height } : undefined}
+        zoomPercent={Math.round(zoomScale * 100)}
+        canUndo={canUndoSession(session)}
+        canRedo={canRedoSession(session)}
+        canReset={
+          canUndoSession(session) ||
+          Boolean(session.draft) ||
+          (decodedSource
+            ? isViewportOffFit(panOffset, zoomScale, computeFitScale(decodedSource, viewportSize()))
+            : false)
         }
+        isComparingOriginal={isComparingOriginal}
+        isProcessing={isProcessing}
+        isOneClickCleaning={isOneClickCleaning}
+        serverMiganWarm={serverMiganAvailable}
+        user={currentUser}
+        historyCount={totalHistoryCount}
+        themeMode={themePreference}
+        onThemeChange={onThemeChange}
+        onOpenCommandPalette={() => setShowCommandPalette(true)}
+        onOpenShortcuts={() => setShowShortcuts(true)}
         onOpenHistory={() => {
           flushPendingPersist()
           setShowHistoryDrawer(true)
         }}
         onOpenAuth={() => setShowAuthModal(true)}
         onOpenProfile={() => setShowProfileModal(true)}
-        onLogout={handleLogout}
+        onLogout={() => void handleLogout()}
+        onOpenMobileSheet={() => setShowMobileSheet(true)}
+        onOpenImageGen={imagegenEnabled ? () => setShowImageGenModal(true) : undefined}
+        onOpenVideoGen={videogenEnabled ? () => setShowVideoGenModal(true) : undefined}
+        onOneClickCleanWatermark={file ? () => void handleOneClickCleanWatermark() : undefined}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onRevert={handleRevert}
+        onZoomIn={() => setZoomScale((s) => clampZoom(s * 1.25))}
+        onZoomOut={() => setZoomScale((s) => clampZoom(s * 0.8))}
+        onZoomReset={() => {
+          if (isNearActualSize(zoomScale)) {
+            frameToFit()
+          } else {
+            setZoomScale(MAX_FIT_SCALE)
+            setPanOffset({ x: 0, y: 0 })
+          }
+        }}
+        onCompareStart={() => setIsComparingOriginal(true)}
+        onCompareEnd={() => setIsComparingOriginal(false)}
+        onReplaceImage={() => fileInputRef.current?.click()}
+        onQuickExport={() => void handleQuickExport()}
+        onExportFormat={(mime) => void handleExportFormat(mime)}
+        onCopyToClipboard={() => void handleCopyToClipboard()}
       />
 
       {file && decodedSource && currentState ? (
         <>
-          {/* Top Glass Action Bar */}
-          <TopActionBar
-            fileName={file.name}
-            fileSize={file.size}
-            dimensions={{ width: decodedSource.width, height: decodedSource.height }}
-            zoomPercent={Math.round(zoomScale * 100)}
-            onOpenImageGen={imagegenEnabled ? () => setShowImageGenModal(true) : undefined}
-            onOpenVideoGen={videogenEnabled ? () => setShowVideoGenModal(true) : undefined}
-            onOneClickCleanWatermark={file ? () => void handleOneClickCleanWatermark() : undefined}
-            isOneClickCleaning={isOneClickCleaning}
-            canUndo={canUndoSession(session)}
-            canRedo={canRedoSession(session)}
-            // Viewport-only movement (pan/zoom live outside the session tree)
-            // must also make reset reachable, or a moved image can never be
-            // brought back to its origin.
-            canReset={
-              canUndoSession(session) ||
-              Boolean(session.draft) ||
-              (Boolean(decodedSource) && isViewportOffFit(panOffset, zoomScale, computeFitScale(decodedSource, viewportSize())))
-            }
-            isComparingOriginal={isComparingOriginal}
-            isProcessing={isProcessing}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            onRevert={handleRevert}
-            onZoomIn={() => setZoomScale((s) => clampZoom(s * 1.25))}
-            onZoomOut={() => setZoomScale((s) => clampZoom(s * 0.8))}
-            onZoomReset={() => {
-              if (isNearActualSize(zoomScale)) {
-                frameToFit()
-              } else {
-                setZoomScale(MAX_FIT_SCALE)
-                setPanOffset({ x: 0, y: 0 })
-              }
-            }}
-            onCompareStart={() => setIsComparingOriginal(true)}
-            onCompareEnd={() => setIsComparingOriginal(false)}
-            onReplaceImage={() => fileInputRef.current?.click()}
-            onQuickExport={handleQuickExport}
-            onExportFormat={handleExportFormat}
-            onCopyToClipboard={handleCopyToClipboard}
-          />
 
           <ImageListPanel
             images={openImages}
@@ -1657,79 +1874,95 @@ export function App() {
             />
           </main>
 
-          {/* Bottom WeChat / QQ Capsule Dock */}
+          {/* Bottom Liquid Glass Capsule Dock */}
           <BottomDock
             activeTool={activeTool}
             onToolSelect={setActiveTool}
-            cropRatio={cropRatio}
-            onRatioSelect={handleRatioSelect}
-            onRotate90={handleRotate90}
-            onFlipH={handleFlipH}
-            onFlipV={handleFlipV}
-            onResetCrop={handleResetCrop}
-            markupMode={markupMode}
-            markupColor={markupColor}
-            markupWidth={markupWidth}
-            onMarkupModeSelect={setMarkupMode}
-            onMarkupColorSelect={setMarkupColor}
-            onMarkupWidthSelect={setMarkupWidth}
-            mosaicType={mosaicType}
-            mosaicBlockSize={mosaicBlockSize}
-            mosaicShape={mosaicShape}
-            mosaicBrushSize={mosaicBrushSize}
-            onMosaicTypeSelect={setMosaicType}
-            onMosaicBlockSizeSelect={setMosaicBlockSize}
-            onMosaicShapeSelect={setMosaicShape}
-            onMosaicBrushSizeSelect={setMosaicBrushSize}
-            textStyle={textStyle}
-            textColor={textColor}
-            textSize={textSize}
-            onTextStyleSelect={setTextStyle}
-            onTextColorSelect={setTextColor}
-            onTextSizeSelect={setTextSize}
-            adjustments={currentState.adjustments}
-            onAdjustmentsChange={handleAdjustmentsChange}
-            onAdjustmentsCommit={handleCommitDraft}
-            onAdjustmentsReset={handleAdjustmentsReset}
-            onAddWatermark={handleAddWatermark}
-            onAddEraseRegion={handleAddEraseRegion}
-            onCheckProvenanceTarget={handleCheckProvenanceTarget}
-            onStripMetadata={() => void handleStripMetadata()}
-            isStrippingMetadata={isStrippingMetadata}
-            onOpenRegenerate={imagegenEnabled && imagegenCaptionEnabled ? () => void handleOpenRegenerate() : undefined}
-            isPreparingRegen={isPreparingRegen}
-            hasEraseAiRegions={hasEraseAiRegions}
-            onRunErase={(type) => void handleRunErase(type)}
-            isSmartErasing={isSmartErasing}
-            smartEraseStage={smartEraseStage}
-            smartEraseError={smartEraseError}
-            eraseMaskShape={eraseMaskShape}
-            eraseBrushSize={eraseBrushSize}
-            eraseMode={eraseMode}
-            serverLamaAvailable={serverLamaAvailable}
-            onEraseMaskShapeSelect={setEraseMaskShape}
-            onEraseBrushSizeSelect={setEraseBrushSize}
-            onEraseModeSelect={setEraseMode}
-            onClearEraseRegions={handleClearEraseRegions}
-            onWatermarkTabChange={setWatermarkTab}
-            provenanceResultDetail={provenanceResultDetail}
-            provenanceError={provenanceError}
-            outputMime={outputMime}
-            quality={quality}
-            estimatedBytes={estimatedBytes}
-            originalBytes={file.size}
-            stripMetadata={stripMetadata}
-            isCheckingProvenance={isCheckingProvenance}
-            provenanceResult={provenanceResult}
-            onMimeSelect={setOutputMime}
-            onQualityChange={setQuality}
-            onToggleStripMetadata={() => setStripMetadata((v) => !v)}
-            onCheckProvenance={handleCheckProvenance}
+            crop={{
+              ratio: cropRatio,
+              onRatioSelect: handleRatioSelect,
+              onRotate90: handleRotate90,
+              onFlipH: handleFlipH,
+              onFlipV: handleFlipV,
+              onResetCrop: handleResetCrop,
+            }}
+            markup={{
+              mode: markupMode,
+              color: markupColor,
+              width: markupWidth,
+              onModeSelect: setMarkupMode,
+              onColorSelect: setMarkupColor,
+              onWidthSelect: setMarkupWidth,
+            }}
+            mosaic={{
+              type: mosaicType,
+              blockSize: mosaicBlockSize,
+              shape: mosaicShape,
+              brushSize: mosaicBrushSize,
+              onTypeSelect: setMosaicType,
+              onBlockSizeSelect: setMosaicBlockSize,
+              onShapeSelect: setMosaicShape,
+              onBrushSizeSelect: setMosaicBrushSize,
+            }}
+            text={{
+              style: textStyle,
+              color: textColor,
+              size: textSize,
+              onStyleSelect: setTextStyle,
+              onColorSelect: setTextColor,
+              onSizeSelect: setTextSize,
+            }}
+            adjust={{
+              adjustments: currentState.adjustments,
+              onChange: handleAdjustmentsChange,
+              onCommit: handleCommitDraft,
+              onReset: handleAdjustmentsReset,
+            }}
+            watermark={{
+              onAddWatermark: handleAddWatermark,
+              onAddEraseRegion: handleAddEraseRegion,
+              onCheckProvenance: handleCheckProvenanceTarget,
+              onStripMetadata: () => void handleStripMetadata(),
+              isStrippingMetadata,
+              isCheckingProvenance,
+              onOpenRegenerate: imagegenEnabled && imagegenCaptionEnabled ? () => void handleOpenRegenerate() : undefined,
+              isPreparingRegen,
+              provenanceResultDetail,
+              provenanceError,
+              hasEraseAiRegions,
+              onRunErase: (type) => void handleRunErase(type),
+              isSmartErasing,
+              smartEraseStage,
+              smartEraseError,
+              eraseMaskShape,
+              eraseBrushSize,
+              eraseMode,
+              serverLamaAvailable,
+              onEraseMaskShapeSelect: setEraseMaskShape,
+              onEraseBrushSizeSelect: setEraseBrushSize,
+              onEraseModeSelect: setEraseMode,
+              onClearEraseRegions: handleClearEraseRegions,
+              onTabChange: setWatermarkTab,
+            }}
+            compress={{
+              outputMime,
+              quality,
+              estimatedBytes,
+              originalBytes: file.size,
+              stripMetadata,
+              isCheckingProvenance,
+              provenanceResult,
+              onMimeSelect: setOutputMime,
+              onQualityChange: setQuality,
+              onToggleStripMetadata: () => setStripMetadata((v) => !v),
+              onCheckProvenance: handleCheckProvenance,
+            }}
           />
         </>
       ) : (
         /* Empty State Dropzone with Recent Items shelf */
         <EmptyDropzone
+          theme={resolvedTheme}
           onFileSelect={loadFile}
           error={errorMessage}
           onOpenImageGen={imagegenEnabled ? () => setShowImageGenModal(true) : undefined}
@@ -1856,20 +2089,59 @@ export function App() {
         />
       </LazyMount>
 
-      {/* Floating Toast Notification */}
-      {toast && (
-        <div
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full backdrop-blur-2xl text-xs shadow-2xl transition-all animate-in fade-in slide-in-from-bottom-2 duration-200 ${
-            toast.type === 'success'
-              ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/30'
-              : toast.type === 'error'
-              ? 'bg-rose-950/80 text-rose-300 border border-rose-500/30'
-              : 'bg-zinc-900/80 text-zinc-300 border border-zinc-700/50'
-          }`}
-        >
-          <span>{toast.text}</span>
-        </div>
-      )}
+      {/* Root Overlays (always outside LiquidGlass backdrops) */}
+      <CommandPalette
+        items={commandItems}
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onSelect={handleCommandSelect}
+      />
+
+      <ShortcutsOverlay
+        isOpen={showShortcuts}
+        groups={shortcutGroups}
+        onClose={() => setShowShortcuts(false)}
+      />
+
+      <ActionSheet
+        open={showMobileSheet}
+        title="工作台快捷菜单"
+        description={file ? `${file.name}` : '浏览器本地像素级图像处理'}
+        actions={mobileActions}
+        onAction={(id) => {
+          setShowMobileSheet(false)
+          if (id === 'history') {
+            flushPendingPersist()
+            setShowHistoryDrawer(true)
+          } else if (id === 'theme-cycle') {
+            const order = ['dark', 'light', 'auto'] as const
+            const next = order[(order.indexOf(themePreference) + 1) % order.length]
+            setThemePreference(next)
+          } else if (id === 'command') {
+            setShowCommandPalette(true)
+          } else if (id === 'shortcuts') {
+            setShowShortcuts(true)
+          } else if (id === 'ai-image') {
+            setShowImageGenModal(true)
+          } else if (id === 'ai-video') {
+            setShowVideoGenModal(true)
+          } else if (id === 'clean-watermark') {
+            void handleOneClickCleanWatermark()
+          } else if (id === 'replace') {
+            fileInputRef.current?.click()
+          } else if (id === 'revert') {
+            handleRevert()
+          } else if (id === 'profile') {
+            setShowProfileModal(true)
+          } else if (id === 'auth') {
+            setShowAuthModal(true)
+          }
+        }}
+        onCancel={() => setShowMobileSheet(false)}
+      />
+
+      {/* Toast Notification Stack (#21) */}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }

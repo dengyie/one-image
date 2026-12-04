@@ -1,5 +1,13 @@
-import React, { useRef, useState } from 'react'
+import React, { Suspense, lazy } from 'react'
 import { UiIcon } from '../ui/UiIcon'
+import { EmptyStateStarter, FileDropzone, LiquidGlass, Tag } from '../kit'
+import type { ResolvedTheme } from '../../application/theme'
+import { formatRelativeTime } from '../../application/format-time'
+import { formatModKey, isMacPlatform } from '../../application/studio-shortcuts'
+
+const FluidContourBackdrop = lazy(() =>
+  import('../kit/FluidContourBackdrop').then((m) => ({ default: m.FluidContourBackdrop })),
+)
 
 export interface RecentItemPreview {
   id: string
@@ -10,6 +18,7 @@ export interface RecentItemPreview {
 }
 
 interface EmptyDropzoneProps {
+  theme: ResolvedTheme
   onFileSelect: (file: File) => void
   error?: string | null
   recentItems?: RecentItemPreview[]
@@ -21,15 +30,11 @@ interface EmptyDropzoneProps {
   onOpenVideoGen?: () => void
 }
 
-function formatRelativeTime(timestamp: number): string {
-  const diffSec = Math.floor((Date.now() - timestamp) / 1000)
-  if (diffSec < 60) return '刚刚'
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`
-  return new Date(timestamp).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
-}
+const ACCEPTED_MIME_TYPES = 'image/jpeg,image/png,image/webp,image/avif'
+const FORMAT_LABELS = ['JPEG', 'PNG', 'WebP', 'AVIF']
 
 export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
+  theme,
   onFileSelect,
   error,
   recentItems = [],
@@ -38,174 +43,153 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   onOpenImageGen,
   onOpenVideoGen,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [isDragOver, setIsDragOver] = useState(false)
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(true)
-  }
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      onFileSelect(e.dataTransfer.files[0])
-    }
-  }
+  const isMac = isMacPlatform()
+  const pasteShortcut = formatModKey('V', isMac)
 
   return (
-    <div
-      className={`relative w-full h-full flex flex-col items-center justify-center p-6 transition-all duration-300 overflow-y-auto ${
-        isDragOver ? 'bg-zinc-900/60' : 'bg-transparent'
-      }`}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files && e.target.files[0]) {
-            onFileSelect(e.target.files[0])
-          }
-        }}
-      />
+    <div className="relative w-full h-full flex flex-col items-center justify-center px-4 pt-20 pb-8 overflow-y-auto bg-zinc-50 dark:bg-[#0c0e11] transition-colors">
+      <Suspense fallback={null}>
+        <FluidContourBackdrop
+          className="fixed inset-0 pointer-events-none w-full h-full z-0"
+          inkColor={theme === 'dark' ? [0.22, 0.72, 0.54] : [0.09, 0.42, 0.30]}
+          paperColor={theme === 'dark' ? [0.05, 0.06, 0.07] : [0.97, 0.98, 0.98]}
+          speed={0.025}
+          interactive
+        />
+      </Suspense>
 
-      {/* Heroic Drop Card */}
-      <div
-        onClick={() => fileInputRef.current?.click()}
-        className={`group relative max-w-md w-full flex flex-col items-center justify-center p-10 rounded-3xl cursor-pointer transition-all duration-300 border ${
-          isDragOver
-            ? 'border-emerald-500 bg-emerald-950/20 shadow-2xl shadow-emerald-500/20 scale-[1.02]'
-            : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/40 hover:bg-zinc-900/70 shadow-2xl backdrop-blur-xl'
-        }`}
-      >
-        <div className="w-16 h-16 rounded-2xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center mb-6 text-zinc-300 group-hover:text-emerald-400 group-hover:scale-110 transition-all duration-300 shadow-inner">
-          <UiIcon name="image" size={32} strokeWidth={1.5} />
-        </div>
-
-        <h2 className="text-xl font-medium text-zinc-100 mb-2 tracking-tight">
-          拖入图片，或点击选择
-        </h2>
-
-        <p className="text-sm text-zinc-400 text-center mb-6 max-w-xs leading-relaxed">
-          纯浏览器本地处理 · 原图不离开设备
-          <br />
-          支持快捷键 <kbd className="px-1.5 py-0.5 text-xs bg-zinc-800 border border-zinc-700 rounded text-zinc-300 font-mono">⌘V</kbd> 直接粘贴
-        </p>
-
-        <div className="flex items-center gap-2">
-          {['JPEG', 'PNG', 'WebP', 'AVIF'].map((fmt) => (
-            <span
-              key={fmt}
-              className="text-[11px] font-mono tracking-wider px-2.5 py-1 rounded-full bg-zinc-800/70 text-zinc-400 border border-zinc-700/50"
-            >
-              {fmt}
-            </span>
-          ))}
-          <span className="text-[11px] font-mono text-zinc-500 pl-1">≤ 25MB</span>
-        </div>
-
-        {error && (
-          <div className="mt-4 px-3 py-1.5 text-xs text-rose-400 bg-rose-950/40 border border-rose-800/60 rounded-xl">
-            {error}
+      <div className="relative z-10 w-full max-w-xl flex flex-col items-center">
+        <LiquidGlass variant="card" intensity="regular" interactive glareOpacity={0.18} className="w-full max-w-md p-6 sm:p-7">
+          <div className="flex flex-col items-center text-center mb-4">
+            <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+              浏览器本地图片工作台
+            </h1>
+            <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              纯前端像素级处理，原图不离开设备 · 支持 <kbd className="px-1.5 py-0.5 text-[11px] font-mono rounded bg-zinc-200/80 dark:bg-zinc-800 border border-zinc-300/70 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200">{pasteShortcut}</kbd> 直接粘贴
+            </p>
           </div>
-        )}
-      </div>
 
-      {(onOpenImageGen || onOpenVideoGen) && (
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          {onOpenImageGen && (
-            <button
-              onClick={onOpenImageGen}
-              className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 hover:bg-emerald-900/50 hover:border-emerald-400/50 transition-all"
-            >
-              <UiIcon name="sparkles" size={14} />
-              没有素材？用 AI 生成一张
-            </button>
-          )}
-          {onOpenVideoGen && (
-            <button
-              onClick={onOpenVideoGen}
-              className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 hover:bg-emerald-900/50 hover:border-emerald-400/50 transition-all"
-            >
-              <UiIcon name="film" size={14} />
-              用 AI 生成一段视频
-            </button>
-          )}
-        </div>
-      )}
+          <FileDropzone
+            accept={ACCEPTED_MIME_TYPES}
+            multiple={false}
+            maxSizeMb={25}
+            hint="支持常见无损与高压缩图像格式 · 单张 ≤ 25 MB"
+            onFiles={(accepted) => {
+              if (accepted[0]) onFileSelect(accepted[0])
+            }}
+          />
 
-      {/* Recent Projects Shelf */}
-      {recentItems.length > 0 && (
-        <div className="max-w-xl w-full mt-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-          <div className="flex items-center justify-between mb-3 px-1">
-            <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1.5">
-              <UiIcon name="clock" size={14} className="text-emerald-400" />
-              <span>最近编辑草稿</span>
-            </span>
-            {onViewAllHistory && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+            {FORMAT_LABELS.map((fmt) => (
+              <Tag key={fmt} label={fmt} tone="neutral" size="sm" />
+            ))}
+            <Tag label="≤ 25MB" tone="emerald" size="sm" />
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/90 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 select-text"
+            >
+              <UiIcon name="alert-triangle" size={14} className="shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+        </LiquidGlass>
+
+        {(onOpenImageGen || onOpenVideoGen) && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            {onOpenImageGen && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onViewAllHistory()
-                }}
-                className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+                type="button"
+                onClick={onOpenImageGen}
+                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                查看全部 ({recentItems.length}) →
+                <UiIcon name="sparkles" size={14} />
+                <span>没有素材？用 AI 生成一张</span>
+              </button>
+            )}
+            {onOpenVideoGen && (
+              <button
+                type="button"
+                onClick={onOpenVideoGen}
+                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <UiIcon name="film" size={14} />
+                <span>用 AI 生成一段视频</span>
               </button>
             )}
           </div>
+        )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {recentItems.slice(0, 4).map((item) => (
-              <div
-                key={item.id}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onSelectRecent?.(item.id)
-                }}
-                className="group relative flex flex-col p-2 rounded-2xl bg-zinc-900/40 hover:bg-zinc-900/80 border border-white/5 hover:border-white/15 cursor-pointer transition-all shadow-sm hover:scale-[1.03]"
-              >
-                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 mb-2 relative">
-                  {item.thumbnail ? (
-                    <img
-                      src={item.thumbnail}
-                      alt={item.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-zinc-700">
-                      <UiIcon name="image" size={20} />
+        {/* Recent Projects Shelf */}
+        {recentItems.length > 0 ? (
+          <div className="w-full mt-7 oi-slide-up">
+            <div className="flex items-center justify-between mb-3 px-1">
+              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                <UiIcon name="clock" size={14} className="text-emerald-600 dark:text-emerald-400" />
+                <span>最近编辑草稿</span>
+              </span>
+              {onViewAllHistory && (
+                <button
+                  type="button"
+                  onClick={onViewAllHistory}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1.5 py-0.5"
+                >
+                  <span>查看全部 ({recentItems.length})</span>
+                  <UiIcon name="arrow-right" size={13} />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {recentItems.slice(0, 4).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectRecent?.(item.id)}
+                  className="group relative flex flex-col text-left p-2 rounded-2xl bg-white/80 dark:bg-zinc-900/70 hover:bg-white dark:hover:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-emerald-400/60 dark:hover:border-emerald-500/40 cursor-pointer transition-all shadow-sm hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-950 mb-2 relative">
+                    {item.thumbnail ? (
+                      <img
+                        src={item.thumbnail}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-zinc-400 dark:text-zinc-600">
+                        <UiIcon name="image" size={20} />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-zinc-950/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[11px] font-medium">
+                      继续编辑
                     </div>
-                  )}
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[11px] font-medium">
-                    继续编辑
                   </div>
-                </div>
-                <div className="text-[11px] font-medium text-zinc-200 truncate px-1">
-                  {item.title}
-                </div>
-                <div className="text-[10px] text-zinc-500 truncate px-1 mt-0.5">
-                  {formatRelativeTime(item.updatedAt)}
-                </div>
-              </div>
-            ))}
+                  <div className="text-[11px] font-medium text-zinc-800 dark:text-zinc-100 truncate px-1 w-full">
+                    {item.title}
+                  </div>
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate px-1 mt-0.5 w-full">
+                    {formatRelativeTime(item.updatedAt)}
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          onViewAllHistory && (
+            <div className="w-full max-w-md mt-6">
+              <EmptyStateStarter
+                illustration={<UiIcon name="clock" size={22} className="text-emerald-500" />}
+                title="暂无本地编辑历史"
+                description="上传或粘贴图片开始创作，所有改动将自动保存为本地草稿"
+                variant="plain"
+                size="sm"
+              />
+            </div>
+          )
+        )}
+      </div>
     </div>
   )
 }

@@ -1,5 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { UiIcon } from '../ui/UiIcon'
+import {
+  AlertBanner,
+  ChatPromptInput,
+  Modal,
+  ModelSelector,
+  PromptChips,
+  SegmentedControl,
+  UsageMeter,
+  type ModelOption,
+} from '../kit'
 import {
   fetchImagegenCapabilities,
   fetchVideogenQuota,
@@ -12,15 +22,15 @@ import { GenerationPreview, GenerationStages, VIDEO_STAGES } from './GenerationS
 interface VideoGenModalProps {
   isOpen: boolean
   onClose: () => void
-  /** Generation returned 401 auth_required: the App opens the login modal. */
   onNeedAuth?: () => void
 }
 
-/**
- * Text-to-video generation. Videos never enter the image workspace (the
- * editor is a bitmap pipeline); the result plays in place with a download
- * button, one clip per request.
- */
+const VIDEO_PROMPT_SUGGESTIONS = [
+  '航拍云海日出延时摄影，金色阳光穿过云层，电影质感',
+  '手冲咖啡拉花慢动作特写，暖色室内灯光，浅景深',
+  '赛博朋克雨夜航行镜头，霓虹车流倒映湿润路面',
+]
+
 export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, onNeedAuth }) => {
   const [providers, setProviders] = useState<VideogenProviderInfo[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -60,12 +70,9 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
     return () => {
       cancelled = true
     }
-    // The reopen resolution intentionally reads the last selection once per open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen])
 
-  // Closing ends the session: abandon an in-flight call and release the blob
-  // URL so the next open starts clean.
   useEffect(() => {
     if (!isOpen) {
       abortRef.current?.abort()
@@ -79,10 +86,19 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
     }
   }, [isOpen])
 
-  if (!isOpen) return null
-
   const provider = providers.find((p) => p.id === providerId)
   const modelInfo = provider?.models.find((m) => m.id === model)
+
+  const selectorModels = useMemo<ModelOption[]>(() => {
+    if (!provider) return []
+    return provider.models.map((m) => ({
+      id: m.id,
+      name: m.id,
+      provider: provider.name,
+      description: m.note ?? undefined,
+      isDefault: m.id === provider.defaultModel,
+    }))
+  }, [provider])
 
   const handleGenerate = async () => {
     if (!provider) return
@@ -113,8 +129,6 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
     setLoading(false)
     refreshQuota()
     if (!res.ok || !res.data) {
-      // Anonymous visitors hit the server's sign-in gate: hand off to the App
-      // so the login modal opens instead of showing a dead-end error.
       if (res.needsAuth) {
         onClose()
         onNeedAuth?.()
@@ -130,96 +144,97 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900/95 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-zinc-100 font-medium">
-            <UiIcon name="film" className="w-4 h-4 text-emerald-400" />
-            <span>AI 视频</span>
-          </div>
-          <button onClick={onClose} className="text-zinc-500 hover:text-zinc-200 transition-colors" aria-label="关闭">
-            <UiIcon name="x" className="w-4 h-4" />
-          </button>
-        </div>
-
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      title="AI 视频生成"
+      description="文生视频片段可直接在弹窗中播放与下载，API 密钥仅保存在服务端"
+    >
+      <div className="space-y-4">
         {loaded && providers.length === 0 && (
-          <div className="text-sm text-zinc-400 bg-zinc-800/60 rounded-xl p-4">
-            视频生成服务尚未配置。站点管理员需要在服务端配置视频模型后才能使用。
-          </div>
+          <AlertBanner
+            tone="info"
+            title="视频生成服务尚未配置"
+            description="站点管理员需要在服务端配置视频生成模型后才能使用此功能。"
+          />
         )}
 
         {provider && (
           <>
-            <div className={providers.length > 1 ? 'grid grid-cols-2 gap-3' : 'space-y-3'}>
+            <div className="space-y-2.5">
               {providers.length > 1 && (
-                <label className="space-y-1.5">
-                  <span className="text-xs text-zinc-400">生成服务</span>
-                  <select
+                <div>
+                  <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    生成服务
+                  </span>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel="视频生成服务"
                     value={providerId}
-                    onChange={(e) => {
-                      const next = providers.find((p) => p.id === e.target.value)
-                      setProviderId(e.target.value)
+                    onChange={(id) => {
+                      const next = providers.find((p) => p.id === id)
+                      setProviderId(id)
                       if (next) setModel(next.defaultModel)
                     }}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                  >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </label>
+                    options={providers.map((p) => ({ value: p.id, label: p.name }))}
+                  />
+                </div>
               )}
-              <label className="space-y-1.5">
-                <span className="text-xs text-zinc-400">模型</span>
-                <select
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                >
-                  {provider.models.map((m) => (
-                    <option key={m.id} value={m.id}>{m.id}</option>
-                  ))}
-                </select>
-              </label>
+
+              <div>
+                <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  视频模型
+                </span>
+                <ModelSelector
+                  models={selectorModels}
+                  selectedId={model}
+                  onSelect={(opt) => setModel(opt.id)}
+                  showSearch={selectorModels.length > 4}
+                  className="!w-full"
+                />
+              </div>
+
+              {modelInfo?.note && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{modelInfo.note}</p>
+              )}
             </div>
 
-            {modelInfo?.note && (
-              <div className="text-[11px] text-zinc-500">{modelInfo.note}</div>
-            )}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">视频镜头描述</span>
+                <span className="text-[11px] text-zinc-400">点击示例快速填入</span>
+              </div>
 
-            <label className="block space-y-1.5">
-              <span className="text-xs text-zinc-400">提示词</span>
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={4}
-                maxLength={4000}
-                placeholder="描述你想要的视频画面…"
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none focus:border-emerald-500/60"
+              <PromptChips
+                suggestions={VIDEO_PROMPT_SUGGESTIONS}
+                onSelect={(s) => setPrompt(s)}
+                className="!my-0"
               />
-            </label>
+
+              <ChatPromptInput
+                value={prompt}
+                onChange={setPrompt}
+                onSubmit={() => void handleGenerate()}
+                onStop={() => abortRef.current?.abort()}
+                isGenerating={loading}
+                allowAttachments={false}
+                placeholder="描述你想要的视频运镜与画面（Enter 生成，Shift+Enter 换行）"
+              />
+            </div>
 
             {error && (
-              <div className="text-xs text-rose-300 bg-rose-950/60 border border-rose-500/30 rounded-lg p-2.5 space-y-2">
-                <p>{error}</p>
-                {lastTimedOut && (
-                  <p className="text-[11px] text-zinc-400">
-                    视频计费按既定语义保持（上游可能仍在出片）；渠道拥堵时换更快的模型更容易成功。
-                  </p>
-                )}
-                {lastTimedOut && (
-                  <button
-                    onClick={() => void handleGenerate()}
-                    disabled={loading || !prompt.trim()}
-                    className="px-3 py-1 rounded-lg bg-rose-900/60 hover:bg-rose-800/60 disabled:opacity-50 text-rose-100 text-[11px] font-medium transition-colors"
-                  >
-                    重试
-                  </button>
-                )}
-              </div>
+              <AlertBanner
+                tone="danger"
+                title={lastTimedOut ? '视频生成超时' : '视频生成失败'}
+                description={
+                  lastTimedOut
+                    ? `${error} — 上游可能仍在出片，渠道拥堵时换更快的模型更容易成功。`
+                    : error
+                }
+                actionText={lastTimedOut && prompt.trim() ? '重试一次' : undefined}
+                onAction={lastTimedOut ? () => void handleGenerate() : undefined}
+              />
             )}
 
             {loading && (
@@ -239,49 +254,55 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
                   controls
                   autoPlay
                   loop
-                  className="w-full rounded-xl bg-black"
+                  className="w-full rounded-xl bg-black border border-zinc-200 dark:border-zinc-800"
                 />
-                <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                  <span>{result.model} · {(result.bytes / 1024 / 1024).toFixed(1)} MB · {result.mimeType}</span>
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="font-mono">
+                    {result.model} · {(result.bytes / 1024 / 1024).toFixed(1)} MB · {result.mimeType}
+                  </span>
                   <a
                     href={resultUrlRef.current}
                     download={`ai-video-${Date.now()}.${result.mimeType.split('/')[1] ?? 'mp4'}`}
-                    className="px-2.5 py-1 rounded-lg bg-zinc-700/70 hover:bg-zinc-700 text-[11px] text-zinc-100 transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 font-medium transition-colors"
                   >
-                    下载视频
+                    <UiIcon name="download" size={12} />
+                    <span>下载视频</span>
                   </a>
                 </div>
               </div>
             )}
 
             <button
+              type="button"
               onClick={() => void handleGenerate()}
               disabled={loading || !prompt.trim()}
-              className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white rounded-xl py-2.5 text-sm font-medium transition-colors"
+              className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-500 text-white dark:text-zinc-950 rounded-xl py-2.5 text-sm font-semibold transition-colors shadow-sm"
             >
               {loading ? (
                 <>
                   <UiIcon name="loader" className="w-4 h-4 animate-spin" />
-                  生成中…
+                  <span>正在生成视频…</span>
                 </>
               ) : (
                 <>
                   <UiIcon name="film" className="w-4 h-4" />
-                  生成视频
+                  <span>生成视频</span>
                 </>
               )}
             </button>
+
             {quota && (
-              <p className="text-[11px] text-zinc-500">
-                今日剩余 {quota.remaining} / {quota.cap} 段
-              </p>
+              <UsageMeter
+                label="今日 AI 视频已用额度"
+                used={quota.used}
+                limit={quota.cap}
+                unit="段"
+                className="!p-3"
+              />
             )}
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
-              视频不进入图片工作台，可直接播放与下载。API 密钥保存在服务端，浏览器不会接触。
-            </p>
           </>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }

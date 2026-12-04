@@ -899,7 +899,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           transformOrigin: 'center center',
           transition: isPanningRef.current ? 'none' : 'transform 0.05s linear',
         }}
-        className="relative flex items-center justify-center shadow-2xl shadow-black/90"
+        className="relative flex items-center justify-center shadow-2xl shadow-black/20 dark:shadow-black/90"
       >
         {/* Alpha checkerboard backdrop under image */}
         <div className="absolute inset-0 bg-checkerboard rounded-sm" />
@@ -1115,7 +1115,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 <div
                   key={handle}
                   onPointerDown={(e) => handleCropHandleDown(handle, e)}
-                  className={`absolute w-4 h-4 bg-emerald-400 rounded-full border-2 border-zinc-950 pointer-events-auto shadow-md ${handlePosStyle}`}
+                  className={`absolute w-4 h-4 bg-emerald-500 dark:bg-emerald-400 rounded-full border-2 border-white dark:border-zinc-950 pointer-events-auto shadow-md ${handlePosStyle}`}
                 />
               )
             })}
@@ -1127,10 +1127,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       {activeTextInput && (
         <div
           style={{
-            left: `${activeTextInput.screenX}px`,
-            top: `${activeTextInput.screenY}px`,
+            left: `${typeof window !== 'undefined' ? Math.min(Math.max(16, activeTextInput.screenX), Math.max(16, window.innerWidth - 260)) : activeTextInput.screenX}px`,
+            top: `${typeof window !== 'undefined' ? Math.min(Math.max(72, activeTextInput.screenY), Math.max(72, window.innerHeight - 96)) : activeTextInput.screenY}px`,
           }}
-          className="fixed z-50 -translate-y-1/2 flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900/95 backdrop-blur-2xl border border-zinc-700 shadow-2xl"
+          className="oi-zoom-in fixed z-50 -translate-y-1/2 flex items-center gap-1.5 p-1.5 rounded-xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-200 dark:border-zinc-700 shadow-2xl"
         >
           <input
             autoFocus
@@ -1144,11 +1144,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               if (e.key === 'Enter') handleCommitText()
               if (e.key === 'Escape') setActiveTextInput(null)
             }}
-            className="px-2.5 py-1 text-sm bg-zinc-800 text-zinc-100 rounded-lg border border-zinc-700 outline-none focus:border-emerald-500 w-44"
+            className="px-2.5 py-1 text-sm bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg border border-zinc-200 dark:border-zinc-700 outline-none focus:border-emerald-500 w-44"
           />
           <button
+            type="button"
             onClick={handleCommitText}
-            className="px-2.5 py-1 text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-medium rounded-lg"
+            className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold rounded-lg"
           >
             完成
           </button>

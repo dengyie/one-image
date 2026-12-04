@@ -1,5 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { UiIcon } from '../ui/UiIcon'
+import {
+  AlertBanner,
+  ChatPromptInput,
+  FileAttachmentList,
+  Modal,
+  ModelSelector,
+  PromptChips,
+  SegmentedControl,
+  Tag,
+  UsageMeter,
+  type ModelOption,
+} from '../kit'
 import {
   fetchImagegenCapabilities,
   fetchImagegenQuota,
@@ -22,38 +34,31 @@ import {
 } from '../../application/imagegen-input'
 import { GenerationStages, GenerationPreview } from './GenerationStages'
 
-/** What the App needs to report honestly once a batch comes back. */
 export interface ImageGenOutcome {
   model: string
   images: ImagegenResponse['images']
-  /** Requested images the upstream did not deliver. */
   failed: number
-  /** The `size` that was asked for, when one was. */
   requestedSize?: string
-  /** Wall-clock of the upstream call, echoed into the completion toast. */
   elapsedMs?: number
 }
 
 interface ImageGenModalProps {
   isOpen: boolean
   onClose: () => void
-  /** Called once per generation with every produced image; the App loads them. */
   onGenerated: (files: File[], outcome: ImageGenOutcome) => void
-  /** The image open in the editor, used as the reference picker's shortcut. */
   currentImage?: File | null
-  /** Renders the current canvas, edits included. Resolves null when nothing is open. */
   getCurrentReference?: () => Promise<ReferenceSource | null>
-  /**
-   * 换源重绘 seed: a server-generated caption to drop into the prompt. When
-   * present on open the reference is cleared too — a reference would keep the
-   * pixel-level watermark this route exists to escape.
-   */
   initialPrompt?: { prompt: string; nonce: number } | null
-  /** Generation returned 401 auth_required: the App opens the login modal. */
   onNeedAuth?: () => void
 }
 
 const referenceLimitMb = Math.round(REFERENCE_MAX_BYTES / 1024 / 1024)
+
+const IMAGE_PROMPT_SUGGESTIONS = [
+  '极简产品摄影，金属与磨砂玻璃质感，柔和棚拍光影',
+  '电影感雨夜东京街头，霓虹水面倒影，高对比暗调',
+  '清新日系胶片人像，窗边自然散射光，浅景深',
+]
 
 export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   isOpen,
@@ -76,14 +81,10 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   const [lastTimedOut, setLastTimedOut] = useState(false)
   const [revised, setRevised] = useState<string | null>(null)
   const [quota, setQuota] = useState<{ used: number; cap: number; remaining: number } | null>(null)
-  // null = a plain text-to-image request, which keeps the outgoing body
-  // byte-for-byte identical to the pre-i2i shape.
   const [reference, setReference] = useState<ReferenceImage | null>(null)
   const [pickingReference, setPickingReference] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const abortRef = useRef<AbortController | null>(null)
-  // Latest selection for the reopen-resolution effect, which intentionally
-  // does not list these as dependencies (it runs once per open).
   const selectionRef = useRef({ providerId: '', model: '' })
   selectionRef.current = { providerId, model }
 
@@ -103,9 +104,11 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
       setCaps(result && result.enabled ? result : null)
       setCapsLoaded(true)
       if (result && result.enabled && result.providers.length > 0) {
-        let resolved = resolveImagegenSelection(result.providers, selectionRef.current.providerId, selectionRef.current.model)
-        // 换源重绘 must not land on a Google model: gemini-dialect output
-        // embeds a fresh SynthID, which is exactly what this route escapes.
+        let resolved = resolveImagegenSelection(
+          result.providers,
+          selectionRef.current.providerId,
+          selectionRef.current.model,
+        )
         if (resolved && initialPrompt) {
           resolved = steerSelectionAwayFromGoogleDialect(result.providers, resolved) ?? resolved
         }
@@ -120,12 +123,8 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     return () => {
       cancelled = true
     }
-    // `initialPrompt` participates on purpose: a seeded open must steer the
-    // selection, a plain reopen must restore whatever the user last used.
   }, [isOpen, initialPrompt])
 
-  // Closing ends the session: abandon an in-flight call and drop the reference
-  // so the next open starts clean.
   useEffect(() => {
     if (!isOpen) {
       abortRef.current?.abort()
@@ -136,8 +135,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     }
   }, [isOpen])
 
-  // 换源重绘 seed, consumed once per open: adopt the caption and drop any
-  // reference. A plain open (no seed) keeps the prompt the user left behind.
   useEffect(() => {
     if (!isOpen || !initialPrompt) return
     setPrompt(initialPrompt.prompt)
@@ -146,34 +143,43 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setError(null)
   }, [isOpen, initialPrompt])
 
-  if (!isOpen) return null
-
   const provider = caps?.providers.find((p) => p.id === providerId)
   const modelInfo: ImagegenModelInfo | undefined = provider?.modelInfos.find((m) => m.id === model)
   const supportsEdit = modelInfo?.edit ?? false
-  // Before capabilities land, `edit` is unknown — not false. Optimistically
-  // render the interactive reference UI during that window so the disabled
-  // "当前模型不支持参考图" copy never flashes on a model that may support it.
   const referenceReady = capsLoaded && supportsEdit
-  // Capabilities drive everything per model; the provider-level fields are
-  // only a fallback for a server that has not deployed modelInfos yet.
   const sizes = modelInfo?.sizes ?? provider?.sizes ?? []
   const fixedSizeNote = modelInfo ? modelInfo.fixedSizeNote : (provider?.fixedSizeNote ?? null)
-  const modelGroups = provider ? groupImagegenModels(provider.modelInfos) : []
-  // Disabled-state hint: name the models that DO accept a reference so the
-  // user knows where to switch instead of guessing.
+  const modelGroups = useMemo(() => (provider ? groupImagegenModels(provider.modelInfos) : []), [provider])
   const editModels = provider?.modelInfos.filter((m) => m.edit).map((m) => m.id) ?? []
+
+  const selectorModels = useMemo<ModelOption[]>(() => {
+    if (!provider) return []
+    const options: ModelOption[] = []
+    for (const group of modelGroups) {
+      for (const m of group.models) {
+        const tags: string[] = []
+        if (m.edit) tags.push('支持参考图')
+        if (m.fixedSizeNote) tags.push(m.fixedSizeNote)
+        options.push({
+          id: m.id,
+          name: m.id,
+          provider: group.family,
+          description: m.note ?? undefined,
+          tags,
+          isDefault: m.id === provider.defaultModel,
+        })
+      }
+    }
+    return options
+  }, [modelGroups, provider])
 
   const switchProvider = (id: string) => {
     const next = caps?.providers.find((p) => p.id === id)
     setProviderId(id)
     if (next && next.modelInfos.length > 0) {
-      // Same resolution rule as resolveImagegenSelection: the configured
-      // default wins when it is an image model, not merely the first entry.
       const nextDefault = next.modelInfos.find((m) => m.id === next.defaultModel) ?? next.modelInfos[0]
       setModel(nextDefault.id)
       setSize('')
-      // A reference only exists for models that accept one.
       if (!nextDefault.edit) setReference(null)
     }
   }
@@ -185,7 +191,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     if (!nextInfo?.edit) setReference(null)
   }
 
-  /** Runs a blob through the downscale/re-encode pipeline and shows it. */
   const acceptReference = async (source: ReferenceSource) => {
     setPickingReference(true)
     setError(null)
@@ -200,7 +205,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   }
 
   const useCurrentImage = async () => {
-    // The canvas (with crops and colour edits) wins over the file on disk.
     const current = await getCurrentReference?.().catch(() => null)
     if (current) {
       await acceptReference(current)
@@ -232,9 +236,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setLoading(true)
     setError(null)
     setRevised(null)
-    // Abort on close, and give up a little after the server's own upstream
-    // budget (per model) so its 504 wins the race and the user sees a real
-    // reason.
     const controller = new AbortController()
     abortRef.current = controller
     const result = await generateImage(
@@ -253,8 +254,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setLoading(false)
     refreshQuota()
     if (!result.ok || !result.data) {
-      // Anonymous visitors hit the server's sign-in gate: hand off to the App
-      // so the login modal opens instead of showing a dead-end error.
       if (result.needsAuth) {
         onClose()
         onNeedAuth?.()
@@ -271,8 +270,6 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
       setError('上游没有返回图片')
       return
     }
-    // One callback for the whole batch: loading N images is the App's job,
-    // and a modal-driven setTimeout chain would race the document switcher.
     onGenerated(files, {
       model: result.data.model,
       images: result.data.images,
@@ -283,130 +280,143 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      title="AI 文生图 / 图生图"
+      description="云端生成或参考重绘后直接进入编辑工作台，密钥保存在服务端"
+    >
       <div
-        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900/95 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
+        className="space-y-4"
+        onPaste={(e) => {
+          if (!referenceReady) return
+          const file = e.clipboardData?.files?.[0]
+          if (file && file.type.startsWith('image/')) {
+            e.preventDefault()
+            useFile(file)
+          }
+        }}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-zinc-100 font-medium">
-            <UiIcon name="sparkles" className="w-4 h-4 text-emerald-400" />
-            <span>AI 生图</span>
-          </div>
-          <button onClick={onClose} className="text-zinc-500 hover:text-zinc-200 transition-colors" aria-label="关闭">
-            <UiIcon name="x" className="w-4 h-4" />
-          </button>
-        </div>
-
         {capsLoaded && !caps && (
-          <div className="text-sm text-zinc-400 bg-zinc-800/60 rounded-xl p-4">
-            生图服务尚未配置。站点管理员需要在服务端配置 <code className="text-zinc-300">ONEIMAGE_IMAGE_PROVIDERS_FILE</code> 后才能使用。
-          </div>
+          <AlertBanner
+            tone="info"
+            title="生图服务尚未配置"
+            description="站点管理员需要在服务端配置 ONEIMAGE_IMAGE_PROVIDERS_FILE 后才能使用 AI 生图。"
+          />
         )}
 
         {caps && provider && modelInfo && (
           <>
-            <div className={caps.providers.length > 1 ? 'grid grid-cols-2 gap-3' : 'space-y-3'}>
+            {/* Provider & Model Selectors */}
+            <div className="space-y-2.5">
               {caps.providers.length > 1 && (
-                <label className="space-y-1.5">
-                  <span className="text-xs text-zinc-400">生成服务</span>
-                  <select
+                <div>
+                  <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    生成服务
+                  </span>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel="选择生成服务"
                     value={providerId}
-                    onChange={(e) => switchProvider(e.target.value)}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                  >
-                    {caps.providers.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="space-y-1.5">
-                <span className="text-xs text-zinc-400">模型</span>
-                <select
-                  value={model}
-                  onChange={(e) => switchModel(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                >
-                  {modelGroups.map((group) => (
-                    <optgroup key={group.family} label={group.family}>
-                      {group.models.map((m) => (
-                        <option key={m.id} value={m.id}>{m.id}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {modelInfo && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                {supportsEdit ? (
-                  <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-emerald-300">支持参考图</span>
-                ) : (
-                  <span className="rounded-full bg-zinc-800 border border-zinc-700 px-2 py-0.5 text-zinc-500">不支持参考图</span>
-                )}
-                {sizes.length > 0 && (
-                  <span className="rounded-full bg-zinc-800 border border-zinc-700 px-2 py-0.5 text-zinc-400">尺寸可选</span>
-                )}
-                {fixedSizeNote && (
-                  <span className="rounded-full bg-zinc-800 border border-zinc-700 px-2 py-0.5 text-zinc-400">{fixedSizeNote}</span>
-                )}
-                {modelInfo.note && <span className="text-zinc-500">{modelInfo.note}</span>}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 items-start">
-              {sizes.length > 0 ? (
-                <label className="space-y-1.5">
-                  <span className="text-xs text-zinc-400">请求尺寸</span>
-                  <select
-                    value={size}
-                    onChange={(e) => setSize(e.target.value)}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                  >
-                    <option value="">模型默认</option>
-                    {sizes.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                  <span className="block text-[11px] text-zinc-500 leading-relaxed">部分模型会按自己的比例出图，实际尺寸以生成为准</span>
-                </label>
-              ) : fixedSizeNote ? (
-                <div className="text-[11px] text-zinc-500 leading-relaxed pt-5">
-                  <span className="text-zinc-400">固定比例：</span>{fixedSizeNote}
-                  <span className="block mt-0.5">出图后会在提示里报告实际像素</span>
+                    onChange={switchProvider}
+                    options={caps.providers.map((p) => ({ value: p.id, label: p.name }))}
+                  />
                 </div>
-              ) : (
-                <div className="text-[11px] text-zinc-500 leading-relaxed pt-5">尺寸由模型自行决定，出图后会在提示里报告实际像素</div>
               )}
-              <label className="space-y-1.5">
-                <span className="text-xs text-zinc-400">张数</span>
-                <select
-                  value={String(count)}
-                  onChange={(e) => setCount(Number(e.target.value))}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500/60"
-                >
-                  {[1, 2, 3, 4].map((n) => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
-                <span className="block text-[11px] text-zinc-500 leading-relaxed">多张会并行请求</span>
-              </label>
+
+              <div>
+                <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  生图模型
+                </span>
+                <ModelSelector
+                  models={selectorModels}
+                  selectedId={model}
+                  onSelect={(opt) => switchModel(opt.id)}
+                  showSearch={selectorModels.length > 4}
+                  className="!w-full"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag
+                  label={supportsEdit ? '支持参考图' : '不支持参考图'}
+                  tone={supportsEdit ? 'emerald' : 'neutral'}
+                  size="sm"
+                />
+                {sizes.length > 0 && <Tag label="尺寸可选" tone="sky" size="sm" />}
+                {fixedSizeNote && <Tag label={fixedSizeNote} tone="neutral" size="sm" />}
+                {modelInfo.note && (
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{modelInfo.note}</span>
+                )}
+              </div>
             </div>
 
-            {/* 参考图区块始终渲染：不支持编辑的模型显示禁用态 + 原因说明，
-                而不是整体消失——否则用户切到不支持参考图的模型后发现入口
-                凭空不见，也不知道如何找回（线上实测 2026-11-22）。 */}
+            {/* Size & Batch Count */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+              <div>
+                <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  请求尺寸
+                </span>
+                {sizes.length > 0 ? (
+                  <>
+                    <select
+                      aria-label="请求尺寸"
+                      value={size}
+                      onChange={(e) => setSize(e.target.value)}
+                      className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="">模型默认</option>
+                      {sizes.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      部分模型会按自身比例出图，实际像素以结果为准
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed pt-1">
+                    {fixedSizeNote ? `固定比例：${fixedSizeNote}；` : '尺寸由模型自行决定，'}
+                    出图后会在提示中报告实际像素
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  生成张数（多张并行）
+                </span>
+                <SegmentedControl
+                  size="sm"
+                  fullWidth
+                  ariaLabel="生成张数"
+                  value={String(count)}
+                  onChange={(v) => setCount(Number(v))}
+                  options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: `${n} 张` }))}
+                />
+              </div>
+            </div>
+
+            {/* Reference Image Section (always visible; shows honest hint when model doesn't support edit) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-zinc-400">参考图</span>
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  参考图（图生图 / 粘贴或拖入）
+                </span>
                 {referenceReady && reference && (
-                  <button onClick={() => setReference(null)} className="text-[11px] text-zinc-500 hover:text-zinc-200 transition-colors">
-                    移除
+                  <button
+                    type="button"
+                    onClick={() => setReference(null)}
+                    className="text-[11px] font-medium text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  >
+                    移除参考图
                   </button>
                 )}
               </div>
+
               <div
                 onDragOver={referenceReady ? (e) => e.preventDefault() : undefined}
                 onDrop={
@@ -419,17 +429,17 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                 }
                 className={
                   capsLoaded && !referenceReady
-                    ? 'rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 p-3 opacity-60'
-                    : 'rounded-xl border border-dashed border-zinc-700 bg-zinc-800/40 p-3 space-y-2'
+                    ? 'rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/30 p-3 opacity-75'
+                    : 'rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50/90 dark:bg-zinc-800/40 p-3 space-y-2.5'
                 }
               >
                 {capsLoaded && !referenceReady ? (
-                  <div className="text-[11px] text-zinc-500 leading-relaxed">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
                     当前模型不支持参考图（图生图）。
                     {editModels.length > 0
-                      ? `切换到 ${editModels.join(' / ')} 后可拖入底图。`
+                      ? `切换到 ${editModels.join(' / ')} 后可拖入或粘贴底图。`
                       : '切换到支持参考图的模型后可拖入底图。'}
-                  </div>
+                  </p>
                 ) : (
                   <>
                     {reference ? (
@@ -437,36 +447,51 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                         <img
                           src={`data:${reference.mimeType};base64,${reference.base64}`}
                           alt="参考图"
-                          className="w-16 h-16 rounded-lg object-cover bg-zinc-900"
+                          className="w-16 h-16 rounded-xl object-cover bg-zinc-200 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shrink-0"
                         />
-                        <div className="text-[11px] text-zinc-400 leading-relaxed">
-                          {reference.width}×{reference.height} · {Math.max(1, Math.round(reference.bytes / 1024))} KB
-                          <br />
-                          上传前已压到 {REFERENCE_MAX_EDGE}px / {referenceLimitMb}MB 以内
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <FileAttachmentList
+                            files={[
+                              {
+                                id: 'ref-image',
+                                name: `参考图 (${reference.width}×${reference.height})`,
+                                size: reference.bytes,
+                                type: reference.mimeType,
+                              },
+                            ]}
+                            onRemove={() => setReference(null)}
+                          />
+                          <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                            上传前已压缩到 {REFERENCE_MAX_EDGE}px / {referenceLimitMb}MB 以内
+                          </p>
                         </div>
                       </div>
                     ) : (
-                      <div className="text-[11px] text-zinc-500 leading-relaxed">
-                        拖入一张图作为底图，或直接使用当前画布；会在上传前压到 {REFERENCE_MAX_EDGE}px 以内
-                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        拖入、粘贴一张底图，或直接使用当前画布；上传前自动压缩到 {REFERENCE_MAX_EDGE}px 以内
+                      </p>
                     )}
+
                     <div className="flex flex-wrap items-center gap-2">
                       <button
+                        type="button"
                         onClick={() => void useCurrentImage()}
                         disabled={pickingReference || loading}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-700/70 hover:bg-zinc-700 disabled:opacity-50 text-[11px] text-zinc-100 transition-colors"
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 disabled:opacity-50 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
                       >
-                        使用当前图片
+                        使用当前画布
                       </button>
                       <button
+                        type="button"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={pickingReference || loading}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-700/70 hover:bg-zinc-700 disabled:opacity-50 text-[11px] text-zinc-100 transition-colors"
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 disabled:opacity-50 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
                       >
-                        选择文件
+                        选择本地图片
                       </button>
                       {pickingReference && <span className="text-[11px] text-zinc-500">处理中…</span>}
                     </div>
+
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -482,47 +507,56 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               </div>
             </div>
 
-            <label className="block space-y-1.5">
-              <span className="text-xs text-zinc-400">提示词</span>
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={4}
-                maxLength={4000}
-                placeholder="描述你想要的画面…"
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none focus:border-emerald-500/60"
+            {/* Prompt Inspirations (#9) & ChatPromptInput (#1) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">画面提示词</span>
+                <span className="text-[11px] text-zinc-400">点击下方示例可快速填入</span>
+              </div>
+
+              <PromptChips
+                suggestions={IMAGE_PROMPT_SUGGESTIONS}
+                onSelect={(s) => setPrompt(s)}
+                className="!my-0"
               />
+
+              <ChatPromptInput
+                value={prompt}
+                onChange={setPrompt}
+                onSubmit={() => void handleGenerate()}
+                onStop={() => abortRef.current?.abort()}
+                isGenerating={loading}
+                allowAttachments={referenceReady}
+                accept="image/png,image/jpeg,image/webp"
+                onAddAttachment={(f) => useFile(f)}
+                placeholder="描述你想生成的画面（Enter 立即生成，Shift+Enter 换行）"
+              />
+
               {initialPrompt && (
-                <span className="block text-[10px] text-sky-300/90 leading-tight">
-                  换源重绘预填：保持无参考图；模型已自动避开 Gemini 系（其产物自带 SynthID，会前功尽弃）。
-                </span>
+                <AlertBanner
+                  tone="info"
+                  title="换源重绘预填已就绪"
+                  description="已保持无参考图，并自动避开自带 SynthID 频域水印的 Gemini 系模型。"
+                />
               )}
-            </label>
+            </div>
 
             {revised && (
-              <div className="text-xs text-zinc-400 bg-zinc-800/60 rounded-lg p-2.5">
-                模型改写后的提示词：{revised}
-              </div>
+              <AlertBanner tone="info" title="模型扩写后的提示词" description={revised} />
             )}
 
             {error && (
-              <div className="text-xs text-rose-300 bg-rose-950/60 border border-rose-500/30 rounded-lg p-2.5 space-y-2">
-                <p>{error}</p>
-                {lastTimedOut && (
-                  <p className="text-[11px] text-zinc-400">
-                    上游未出图，本次额度已退还；渠道拥堵时换更快的模型（如 gpt-image-1）更容易成功。
-                  </p>
-                )}
-                {lastTimedOut && (
-                  <button
-                    onClick={() => void handleGenerate()}
-                    disabled={loading || !prompt.trim()}
-                    className="px-3 py-1 rounded-lg bg-rose-900/60 hover:bg-rose-800/60 disabled:opacity-50 text-rose-100 text-[11px] font-medium transition-colors"
-                  >
-                    重试
-                  </button>
-                )}
-              </div>
+              <AlertBanner
+                tone="danger"
+                title={lastTimedOut ? '生成超时' : '生成失败'}
+                description={
+                  lastTimedOut
+                    ? `${error} — 上游未出图，本次额度已退还；渠道拥堵时换更快的模型（如 gpt-image-1）更容易成功。`
+                    : error
+                }
+                actionText={lastTimedOut && prompt.trim() ? '重试一次' : undefined}
+                onAction={lastTimedOut ? () => void handleGenerate() : undefined}
+              />
             )}
 
             {loading && (
@@ -532,33 +566,36 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
             )}
 
             <button
+              type="button"
               onClick={() => void handleGenerate()}
               disabled={loading || !prompt.trim()}
-              className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-700 disabled:text-zinc-500 text-white rounded-xl py-2.5 text-sm font-medium transition-colors"
+              className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-500 text-white dark:text-zinc-950 rounded-xl py-2.5 text-sm font-semibold transition-colors shadow-sm"
             >
               {loading ? (
                 <>
                   <UiIcon name="loader" className="w-4 h-4 animate-spin" />
-                  生成中…
+                  <span>正在生成中…</span>
                 </>
               ) : (
                 <>
                   <UiIcon name="sparkles" className="w-4 h-4" />
-                  生成图片
+                  <span>生成图片并进入画板</span>
                 </>
               )}
             </button>
+
             {quota && (
-              <p className="text-[11px] text-zinc-500">
-                今日剩余 {quota.remaining} / {quota.cap} 张
-              </p>
+              <UsageMeter
+                label="今日 AI 生图已用额度"
+                used={quota.used}
+                limit={quota.cap}
+                unit="张"
+                className="!p-3"
+              />
             )}
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
-              生成直接进入编辑器工作台，可继续裁剪、调色、加水印并同步历史。API 密钥保存在服务端，浏览器不会接触。
-            </p>
           </>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }

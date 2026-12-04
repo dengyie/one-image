@@ -1,5 +1,6 @@
-import React from 'react'
-import { UiIcon, type UiIconName } from '../ui/UiIcon'
+import React, { useMemo } from 'react'
+import { UiIcon } from '../ui/UiIcon'
+import { EditorToolPalette, LiquidGlass, type PaletteTool } from '../kit'
 import { CropSubToolbar } from './SubToolbars/CropSubToolbar'
 import { MarkupSubToolbar, type MarkupMode } from './SubToolbars/MarkupSubToolbar'
 import { MosaicSubToolbar, type MosaicType, type MosaicShape } from './SubToolbars/MosaicSubToolbar'
@@ -14,56 +15,58 @@ import type { ProvenanceRouteResponse } from '../../infrastructure/provenance-cl
 
 export type ActiveTool = 'none' | 'crop' | 'markup' | 'mosaic' | 'text' | 'adjust' | 'watermark' | 'compress'
 
-interface BottomDockProps {
-  activeTool: ActiveTool
-  onToolSelect: (tool: ActiveTool) => void
-
-  // Crop props
-  cropRatio: string
+export interface CropToolContext {
+  ratio: string
   onRatioSelect: (ratio: string) => void
   onRotate90: () => void
   onFlipH: () => void
   onFlipV: () => void
   onResetCrop: () => void
+}
 
-  // Markup props
-  markupMode: MarkupMode
-  markupColor: string
-  markupWidth: number
-  onMarkupModeSelect: (mode: MarkupMode) => void
-  onMarkupColorSelect: (color: string) => void
-  onMarkupWidthSelect: (width: number) => void
+export interface MarkupToolContext {
+  mode: MarkupMode
+  color: string
+  width: number
+  onModeSelect: (mode: MarkupMode) => void
+  onColorSelect: (color: string) => void
+  onWidthSelect: (width: number) => void
+}
 
-  // Mosaic props
-  mosaicType: MosaicType
-  mosaicBlockSize: number
-  mosaicShape: MosaicShape
-  mosaicBrushSize: number
-  onMosaicTypeSelect: (type: MosaicType) => void
-  onMosaicBlockSizeSelect: (size: number) => void
-  onMosaicShapeSelect: (shape: MosaicShape) => void
-  onMosaicBrushSizeSelect: (size: number) => void
+export interface MosaicToolContext {
+  type: MosaicType
+  blockSize: number
+  shape: MosaicShape
+  brushSize: number
+  onTypeSelect: (type: MosaicType) => void
+  onBlockSizeSelect: (size: number) => void
+  onShapeSelect: (shape: MosaicShape) => void
+  onBrushSizeSelect: (size: number) => void
+}
 
-  // Text props
-  textStyle: TextBgStyle
-  textColor: string
-  textSize: number
-  onTextStyleSelect: (style: TextBgStyle) => void
-  onTextColorSelect: (color: string) => void
-  onTextSizeSelect: (size: number) => void
+export interface TextToolContext {
+  style: TextBgStyle
+  color: string
+  size: number
+  onStyleSelect: (style: TextBgStyle) => void
+  onColorSelect: (color: string) => void
+  onSizeSelect: (size: number) => void
+}
 
-  // Adjust props
+export interface AdjustToolContext {
   adjustments: Adjustments
-  onAdjustmentsChange: (adjustments: Adjustments) => void
-  onAdjustmentsCommit: () => void
-  onAdjustmentsReset: () => void
+  onChange: (adjustments: Adjustments) => void
+  onCommit: () => void
+  onReset: () => void
+}
 
-  // Watermark props
+export interface WatermarkToolContext {
   onAddWatermark: (options: { text: string; layout: WatermarkLayout; opacity: number; color: string }) => void
   onAddEraseRegion: () => void
-  onCheckProvenanceTarget: (target: 'current' | 'original') => void
+  onCheckProvenance: (target: 'current' | 'original') => void
   onStripMetadata?: () => void
   isStrippingMetadata?: boolean
+  isCheckingProvenance: boolean
   onOpenRegenerate?: () => void
   isPreparingRegen?: boolean
   provenanceResultDetail: ProvenanceRouteResponse | null
@@ -76,15 +79,15 @@ interface BottomDockProps {
   eraseMaskShape: MosaicShape
   eraseBrushSize: number
   eraseMode: SmartEraseMode
-  /** Server-side LaMa tier availability, forwarded to the toolbar. */
   serverLamaAvailable?: boolean
   onEraseMaskShapeSelect: (shape: MosaicShape) => void
   onEraseBrushSizeSelect: (size: number) => void
   onEraseModeSelect: (mode: SmartEraseMode) => void
   onClearEraseRegions: () => void
-  onWatermarkTabChange?: (tab: WatermarkTab) => void
+  onTabChange?: (tab: WatermarkTab) => void
+}
 
-  // Compress props
+export interface CompressToolContext {
   outputMime: string
   quality: number
   estimatedBytes: number | null
@@ -98,211 +101,160 @@ interface BottomDockProps {
   onCheckProvenance: () => void
 }
 
-const TOOLS: Array<{ id: ActiveTool; label: string; shortcut: string; icon: UiIconName }> = [
-  { id: 'crop', label: '裁剪', shortcut: 'C', icon: 'crop' },
-  { id: 'markup', label: '标注', shortcut: 'B', icon: 'brush' },
-  { id: 'mosaic', label: '马赛克', shortcut: 'M', icon: 'mosaic' },
-  { id: 'text', label: '文字', shortcut: 'T', icon: 'type' },
-  { id: 'adjust', label: '滤镜调色', shortcut: 'F', icon: 'sliders' },
-  { id: 'watermark', label: '水印', shortcut: 'W', icon: 'shield-check' },
-  { id: 'compress', label: '压缩格式', shortcut: 'O', icon: 'sparkles' },
-]
+interface BottomDockProps {
+  activeTool: ActiveTool
+  onToolSelect: (tool: ActiveTool) => void
+  crop: CropToolContext
+  markup: MarkupToolContext
+  mosaic: MosaicToolContext
+  text: TextToolContext
+  adjust: AdjustToolContext
+  watermark: WatermarkToolContext
+  compress: CompressToolContext
+}
 
 export const BottomDock: React.FC<BottomDockProps> = ({
   activeTool,
   onToolSelect,
-  cropRatio,
-  onRatioSelect,
-  onRotate90,
-  onFlipH,
-  onFlipV,
-  onResetCrop,
-  markupMode,
-  markupColor,
-  markupWidth,
-  onMarkupModeSelect,
-  onMarkupColorSelect,
-  onMarkupWidthSelect,
-  mosaicType,
-  mosaicBlockSize,
-  mosaicShape,
-  mosaicBrushSize,
-  onMosaicTypeSelect,
-  onMosaicBlockSizeSelect,
-  onMosaicShapeSelect,
-  onMosaicBrushSizeSelect,
-  textStyle,
-  textColor,
-  textSize,
-  onTextStyleSelect,
-  onTextColorSelect,
-  onTextSizeSelect,
-  adjustments,
-  onAdjustmentsChange,
-  onAdjustmentsCommit,
-  onAdjustmentsReset,
-  onAddWatermark,
-  onAddEraseRegion,
-  onCheckProvenanceTarget,
-  onStripMetadata,
-  isStrippingMetadata,
-  onOpenRegenerate,
-  isPreparingRegen,
-  provenanceResultDetail,
-  provenanceError,
-  hasEraseAiRegions,
-  onRunErase,
-  isSmartErasing,
-  smartEraseStage,
-  smartEraseError,
-  eraseMaskShape,
-  eraseBrushSize,
-  eraseMode,
-  serverLamaAvailable = false,
-  onEraseMaskShapeSelect,
-  onEraseBrushSizeSelect,
-  onEraseModeSelect,
-  onClearEraseRegions,
-  onWatermarkTabChange,
-  outputMime,
-  quality,
-  estimatedBytes,
-  originalBytes,
-  stripMetadata,
-  isCheckingProvenance,
-  provenanceResult,
-  onMimeSelect,
-  onQualityChange,
-  onToggleStripMetadata,
-  onCheckProvenance,
+  crop,
+  markup,
+  mosaic,
+  text,
+  adjust,
+  watermark,
+  compress,
 }) => {
+  const paletteTools = useMemo<PaletteTool[]>(
+    () => [
+      { id: 'crop', label: '裁剪', kbd: 'C', icon: <UiIcon name="crop" size={16} /> },
+      { id: 'markup', label: '标注', kbd: 'B', icon: <UiIcon name="brush" size={16} /> },
+      { id: 'mosaic', label: '马赛克', kbd: 'M', icon: <UiIcon name="mosaic" size={16} /> },
+      { id: 'text', label: '文字', kbd: 'T', icon: <UiIcon name="type" size={16} /> },
+      { id: 'adjust', label: '滤镜调色', kbd: 'F', icon: <UiIcon name="sliders" size={16} /> },
+      { id: 'watermark', label: '水印', kbd: 'W', icon: <UiIcon name="shield-check" size={16} /> },
+      { id: 'compress', label: '压缩格式', kbd: 'O', icon: <UiIcon name="compress" size={16} /> },
+    ],
+    [],
+  )
+
   return (
-    <div className="fixed inset-x-0 bottom-6 z-40 flex flex-col items-center gap-2 px-2 select-none pointer-events-none">
+    <div className="fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2.5 px-2 select-none pointer-events-none">
       {/* Contextual Sub-Toolbar (Floating directly above the dock) */}
-      <div className="pointer-events-auto max-w-full transition-all duration-200">
+      <div className="pointer-events-auto max-w-full max-h-[55vh] overflow-visible">
         {activeTool === 'crop' && (
           <CropSubToolbar
-            currentRatio={cropRatio}
-            onRatioSelect={onRatioSelect}
-            onRotate90={onRotate90}
-            onFlipH={onFlipH}
-            onFlipV={onFlipV}
-            onResetCrop={onResetCrop}
+            currentRatio={crop.ratio}
+            onRatioSelect={crop.onRatioSelect}
+            onRotate90={crop.onRotate90}
+            onFlipH={crop.onFlipH}
+            onFlipV={crop.onFlipV}
+            onResetCrop={crop.onResetCrop}
           />
         )}
         {activeTool === 'markup' && (
           <MarkupSubToolbar
-            currentMode={markupMode}
-            currentColor={markupColor}
-            currentWidth={markupWidth}
-            onModeSelect={onMarkupModeSelect}
-            onColorSelect={onMarkupColorSelect}
-            onWidthSelect={onMarkupWidthSelect}
+            currentMode={markup.mode}
+            currentColor={markup.color}
+            currentWidth={markup.width}
+            onModeSelect={markup.onModeSelect}
+            onColorSelect={markup.onColorSelect}
+            onWidthSelect={markup.onWidthSelect}
           />
         )}
         {activeTool === 'mosaic' && (
           <MosaicSubToolbar
-            currentType={mosaicType}
-            currentBlockSize={mosaicBlockSize}
-            currentShape={mosaicShape}
-            currentBrushSize={mosaicBrushSize}
-            onTypeSelect={onMosaicTypeSelect}
-            onBlockSizeSelect={onMosaicBlockSizeSelect}
-            onShapeSelect={onMosaicShapeSelect}
-            onBrushSizeSelect={onMosaicBrushSizeSelect}
+            currentType={mosaic.type}
+            currentBlockSize={mosaic.blockSize}
+            currentShape={mosaic.shape}
+            currentBrushSize={mosaic.brushSize}
+            onTypeSelect={mosaic.onTypeSelect}
+            onBlockSizeSelect={mosaic.onBlockSizeSelect}
+            onShapeSelect={mosaic.onShapeSelect}
+            onBrushSizeSelect={mosaic.onBrushSizeSelect}
           />
         )}
         {activeTool === 'text' && (
           <TextSubToolbar
-            currentStyle={textStyle}
-            currentColor={textColor}
-            currentSize={textSize}
-            onStyleSelect={onTextStyleSelect}
-            onColorSelect={onTextColorSelect}
-            onSizeSelect={onTextSizeSelect}
+            currentStyle={text.style}
+            currentColor={text.color}
+            currentSize={text.size}
+            onStyleSelect={text.onStyleSelect}
+            onColorSelect={text.onColorSelect}
+            onSizeSelect={text.onSizeSelect}
           />
         )}
         {activeTool === 'adjust' && (
           <AdjustSubToolbar
-            adjustments={adjustments}
-            onChange={onAdjustmentsChange}
-            onCommit={onAdjustmentsCommit}
-            onReset={onAdjustmentsReset}
+            adjustments={adjust.adjustments}
+            onChange={adjust.onChange}
+            onCommit={adjust.onCommit}
+            onReset={adjust.onReset}
           />
         )}
         {activeTool === 'watermark' && (
           <WatermarkSubToolbar
-            onAddWatermark={onAddWatermark}
-            onAddEraseRegion={onAddEraseRegion}
-            onCheckProvenance={onCheckProvenanceTarget}
-            onStripMetadata={onStripMetadata}
-            isStrippingMetadata={isStrippingMetadata}
-            isCheckingProvenance={isCheckingProvenance ?? false}
-            onOpenRegenerate={onOpenRegenerate}
-            isPreparingRegen={isPreparingRegen}
-            provenanceResult={provenanceResultDetail}
-            provenanceError={provenanceError}
-            hasEraseAiRegions={hasEraseAiRegions}
-            onRunErase={onRunErase}
-            isSmartErasing={isSmartErasing}
-            smartEraseStage={smartEraseStage}
-            smartEraseError={smartEraseError}
-            eraseMaskShape={eraseMaskShape}
-            eraseBrushSize={eraseBrushSize}
-            eraseMode={eraseMode}
-            serverLamaAvailable={serverLamaAvailable}
-            onEraseMaskShapeSelect={onEraseMaskShapeSelect}
-            onEraseBrushSizeSelect={onEraseBrushSizeSelect}
-            onEraseModeSelect={onEraseModeSelect}
-            onClearEraseRegions={onClearEraseRegions}
-            onTabChange={onWatermarkTabChange}
+            onAddWatermark={watermark.onAddWatermark}
+            onAddEraseRegion={watermark.onAddEraseRegion}
+            onCheckProvenance={watermark.onCheckProvenance}
+            onStripMetadata={watermark.onStripMetadata}
+            isStrippingMetadata={watermark.isStrippingMetadata}
+            isCheckingProvenance={watermark.isCheckingProvenance}
+            onOpenRegenerate={watermark.onOpenRegenerate}
+            isPreparingRegen={watermark.isPreparingRegen}
+            provenanceResult={watermark.provenanceResultDetail}
+            provenanceError={watermark.provenanceError}
+            hasEraseAiRegions={watermark.hasEraseAiRegions}
+            onRunErase={watermark.onRunErase}
+            isSmartErasing={watermark.isSmartErasing}
+            smartEraseStage={watermark.smartEraseStage}
+            smartEraseError={watermark.smartEraseError}
+            eraseMaskShape={watermark.eraseMaskShape}
+            eraseBrushSize={watermark.eraseBrushSize}
+            eraseMode={watermark.eraseMode}
+            serverLamaAvailable={watermark.serverLamaAvailable}
+            onEraseMaskShapeSelect={watermark.onEraseMaskShapeSelect}
+            onEraseBrushSizeSelect={watermark.onEraseBrushSizeSelect}
+            onEraseModeSelect={watermark.onEraseModeSelect}
+            onClearEraseRegions={watermark.onClearEraseRegions}
+            onTabChange={watermark.onTabChange}
           />
         )}
         {activeTool === 'compress' && (
           <CompressSubToolbar
-            currentMime={outputMime}
-            quality={quality}
-            estimatedBytes={estimatedBytes}
-            originalBytes={originalBytes}
-            stripMetadata={stripMetadata}
-            isCheckingProvenance={isCheckingProvenance}
-            provenanceResult={provenanceResult}
-            onMimeSelect={onMimeSelect}
-            onQualityChange={onQualityChange}
-            onToggleStripMetadata={onToggleStripMetadata}
-            onCheckProvenance={onCheckProvenance}
+            currentMime={compress.outputMime}
+            quality={compress.quality}
+            estimatedBytes={compress.estimatedBytes}
+            originalBytes={compress.originalBytes}
+            stripMetadata={compress.stripMetadata}
+            isCheckingProvenance={compress.isCheckingProvenance}
+            provenanceResult={compress.provenanceResult}
+            onMimeSelect={compress.onMimeSelect}
+            onQualityChange={compress.onQualityChange}
+            onToggleStripMetadata={compress.onToggleStripMetadata}
+            onCheckProvenance={compress.onCheckProvenance}
           />
         )}
       </div>
 
-      {/* Main WeChat / QQ Style Capsule Dock */}
-      <nav className="pointer-events-auto flex max-w-full items-center gap-1 sm:gap-2 px-3 py-2 rounded-full bg-zinc-900/85 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-black/80 text-xs text-zinc-300">
-        {TOOLS.map((t) => {
-          const isActive = activeTool === t.id
-          return (
-            <button
-              key={t.id}
-              onClick={() => onToolSelect(isActive ? 'none' : t.id)}
-              title={t.label}
-              className={`group relative flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full transition-all text-xs ${
-                isActive
-                  ? 'bg-emerald-500 text-zinc-950 font-medium shadow-lg shadow-emerald-500/30 scale-105'
-                  : 'hover:bg-zinc-800/80 text-zinc-400 hover:text-zinc-100'
-              }`}
-            >
-              <UiIcon name={t.icon} size={16} strokeWidth={isActive ? 2.2 : 1.8} />
-              <span className="hidden whitespace-nowrap font-medium lg:inline">{t.label}</span>
-              <kbd
-                className={`hidden lg:inline-block text-[10px] font-mono px-1 rounded transition-colors ${
-                  isActive ? 'bg-zinc-950/20 text-zinc-950' : 'text-zinc-500 group-hover:text-zinc-400'
-                }`}
-              >
-                {t.shortcut}
-              </kbd>
-            </button>
-          )
-        })}
-      </nav>
+      {/* Main Liquid Glass Capsule Dock wrapping awesome-ui #123 EditorToolPalette */}
+      <LiquidGlass
+        variant="capsule"
+        intensity="regular"
+        interactive
+        glareOpacity={0.16}
+        overflowVisible
+        className="pointer-events-auto max-w-full px-1.5 py-1.5"
+      >
+        <EditorToolPalette
+          tools={paletteTools}
+          activeId={activeTool === 'none' ? null : activeTool}
+          onSelect={(id) => {
+            const next = id as ActiveTool
+            onToolSelect(activeTool === next ? 'none' : next)
+          }}
+          className="border-0 bg-transparent dark:bg-transparent shadow-none p-0 overflow-x-auto max-w-full"
+        />
+      </LiquidGlass>
     </div>
   )
 }

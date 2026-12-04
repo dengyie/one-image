@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { UiIcon } from '../ui/UiIcon'
+import { AlertBanner, FormField, Modal, SegmentedControl } from '../kit'
 import { loginUser, registerUser, requestEmailCode, type SafeUser } from '../../infrastructure/auth-client'
 
 interface AuthModalProps {
@@ -36,8 +37,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     }
   }, [isOpen])
 
-  if (!isOpen) return null
-
   const startCooldown = (seconds: number) => {
     setCodeCooldown(seconds)
     if (cooldownTimerRef.current !== null) window.clearInterval(cooldownTimerRef.current)
@@ -70,9 +69,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       setNotice(`验证码已发送至 ${cleanEmail}，请查收邮件（通常 1 分钟内送达）`)
     } else {
       setError(res.message || '验证码发送失败')
-      // Honor a server-side throttle window so the retry lands after it.
-      const throttled = res.message?.includes('秒后重试')
-      if (throttled) startCooldown(60)
+      if (res.message?.includes('秒后重试')) startCooldown(60)
     }
   }
 
@@ -116,186 +113,144 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     }
   }
 
+  const inputClass =
+    'w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-colors'
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-md transition-opacity"
-        onClick={onClose}
-      />
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      size="sm"
+      title="OneImage 个人账号"
+      description="未登录也可使用全部本地功能 · 登录后支持多端云同步"
+    >
+      <div className="space-y-4">
+        <SegmentedControl
+          fullWidth
+          ariaLabel="登录或注册模式"
+          value={tab}
+          onChange={(v) => {
+            setTab(v as 'login' | 'register')
+            setError(null)
+            setNotice(null)
+          }}
+          options={[
+            { value: 'login', label: '账号登录' },
+            { value: 'register', label: '新用户注册' },
+          ]}
+        />
 
-      {/* Modal Dialog */}
-      <div className="relative w-full max-w-sm rounded-3xl bg-zinc-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl p-6 text-zinc-200 z-10 animate-in fade-in zoom-in-95 duration-200">
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 p-1.5 rounded-full text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors"
-        >
-          <UiIcon name="x" size={16} />
-        </button>
+        {notice && <AlertBanner tone="success" title="验证码已发送" description={notice} />}
+        {error && <AlertBanner tone="danger" title="操作提示" description={error} />}
 
-        {/* Header Banner */}
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <UiIcon name="user" size={24} />
-          </div>
-          <h2 className="text-base font-semibold text-zinc-100">OneImage 个人账号</h2>
-          <p className="text-[11px] text-zinc-400 mt-1">
-            未登录也可使用全部功能 · 登录后支持多端云同步
-          </p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex rounded-xl bg-zinc-950/60 p-1 mb-5 border border-white/5 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('login')
-              setError(null)
-              setNotice(null)
-            }}
-            className={`flex-1 py-1.5 rounded-lg transition-all ${
-              tab === 'login'
-                ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            账号登录
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('register')
-              setError(null)
-              setNotice(null)
-            }}
-            className={`flex-1 py-1.5 rounded-lg transition-all ${
-              tab === 'register'
-                ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            新用户注册
-          </button>
-        </div>
-
-        {/* Success / info notification */}
-        {notice && (
-          <div className="mb-4 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
-            {notice}
-          </div>
-        )}
-
-        {/* Error notification */}
-        {error && (
-          <div className="mb-4 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
-            {error}
-          </div>
-        )}
-
-        {/* Login Form */}
         {tab === 'login' ? (
-          <form onSubmit={handleLogin} className="space-y-3.5 text-xs">
-            <div>
-              <label className="block text-zinc-400 mb-1">用户名或邮箱</label>
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <FormField label="用户名或邮箱" htmlFor="auth-login-account" required>
               <input
+                id="auth-login-account"
                 type="text"
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
                 placeholder="例如 alice 或 alice@example.com"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                className={inputClass}
                 autoFocus
               />
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">登录密码</label>
+            </FormField>
+
+            <FormField label="登录密码" htmlFor="auth-login-password" required>
               <input
+                id="auth-login-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="请输入密码"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                className={inputClass}
               />
-            </div>
+            </FormField>
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-zinc-950 font-semibold transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20"
             >
               {loading && <UiIcon name="loader" size={14} className="animate-spin" />}
               <span>{loading ? '正在登录...' : '立即登录'}</span>
             </button>
           </form>
         ) : (
-          /* Register Form */
-          <form onSubmit={handleRegister} className="space-y-3 text-xs">
-            <div>
-              <label className="block text-zinc-400 mb-1">用户名 (必填)</label>
+          <form onSubmit={handleRegister} className="space-y-3">
+            <FormField label="用户名" htmlFor="auth-reg-username" required>
               <input
+                id="auth-reg-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="3-24位字母、数字或下划线"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                className={inputClass}
                 autoFocus
               />
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">电子邮箱 (必填)</label>
+            </FormField>
+
+            <FormField label="电子邮箱" htmlFor="auth-reg-email" required>
               <input
+                id="auth-reg-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="yourname@domain.com"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                className={inputClass}
               />
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">邮箱验证码 (必填)</label>
+            </FormField>
+
+            <FormField label="邮箱验证码" htmlFor="auth-reg-code" required>
               <div className="flex gap-2">
                 <input
+                  id="auth-reg-code"
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
                   value={emailCode}
                   onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="6 位验证码"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors font-mono tracking-widest"
+                  placeholder="6 位数字验证码"
+                  className={`${inputClass} flex-1 min-w-0 font-mono tracking-widest`}
                 />
                 <button
                   type="button"
-                  onClick={handleSendCode}
+                  onClick={() => void handleSendCode()}
                   disabled={codeSending || codeCooldown > 0 || !email.trim().includes('@')}
-                  className="shrink-0 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="shrink-0 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {codeSending ? '发送中...' : codeCooldown > 0 ? `${codeCooldown}s 后重发` : '发送验证码'}
                 </button>
               </div>
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">昵称 (选填)</label>
+            </FormField>
+
+            <FormField label="展示昵称" htmlFor="auth-reg-nickname" optional>
               <input
+                id="auth-reg-nickname"
                 type="text"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
-                placeholder="展示昵称，如「设计小林」"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                placeholder="如「设计小林」"
+                className={inputClass}
               />
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">设置密码 (至少6位)</label>
+            </FormField>
+
+            <FormField label="设置密码" htmlFor="auth-reg-password" required hint="至少 6 位安全密码">
               <input
+                id="auth-reg-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="至少 6 位安全密码"
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950/80 border border-white/10 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                placeholder="至少 6 位"
+                className={inputClass}
               />
-            </div>
+            </FormField>
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-zinc-950 font-semibold transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20"
             >
               {loading && <UiIcon name="loader" size={14} className="animate-spin" />}
               <span>{loading ? '正在注册...' : '完成注册并登录'}</span>
@@ -303,10 +258,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
           </form>
         )}
 
-        <div className="mt-5 pt-4 border-t border-white/5 text-center text-[10px] text-zinc-500">
+        <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 text-center text-[10px] text-zinc-500 dark:text-zinc-400">
           数据安全保护 · 密码经高强度 scrypt 加盐加密存储
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

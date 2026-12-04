@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { Adjustments } from '../../../domain/editor-state'
 import { UiIcon } from '../../ui/UiIcon'
+import { SegmentedControl } from '../../kit'
+import { SUBTOOLBAR_PANEL_CLASS } from './shared'
 
 interface AdjustSubToolbarProps {
   adjustments: Adjustments
@@ -80,7 +82,7 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
         commitRef.current()
       }
     },
-    []
+    [],
   )
 
   const updateField = (field: keyof Adjustments, value: number) => {
@@ -90,39 +92,28 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
 
   return (
     <div
-      className="flex flex-col gap-2 p-2.5 rounded-2xl bg-zinc-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl text-xs text-zinc-300 max-w-sm w-full"
+      className={`oi-slide-up flex flex-col gap-2.5 p-3 rounded-2xl max-w-sm w-full ${SUBTOOLBAR_PANEL_CLASS}`}
       onPointerUp={commitNow}
       onKeyUp={commitNow}
       onBlur={commitNow}
     >
-      {/* Tab toggle: Presets vs Sliders */}
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-1.5">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setActiveTab('presets')}
-            className={`px-2.5 py-1 rounded-xl text-[11px] transition-all ${
-              activeTab === 'presets'
-                ? 'bg-zinc-800 text-emerald-400 font-medium'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            滤镜预设
-          </button>
-          <button
-            onClick={() => setActiveTab('sliders')}
-            className={`px-2.5 py-1 rounded-xl text-[11px] transition-all ${
-              activeTab === 'sliders'
-                ? 'bg-zinc-800 text-emerald-400 font-medium'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            画面微调
-          </button>
-        </div>
+      {/* Header: #265 SegmentedControl + Reset */}
+      <div className="flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800 pb-2">
+        <SegmentedControl
+          size="sm"
+          ariaLabel="调色视图切换"
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as 'presets' | 'sliders')}
+          options={[
+            { value: 'presets', label: '滤镜预设', icon: 'sparkles' },
+            { value: 'sliders', label: '画面微调', icon: 'sliders' },
+          ]}
+        />
 
         <button
+          type="button"
           onClick={onReset}
-          className="flex items-center gap-1 text-[11px] text-zinc-500 hover:text-rose-400 transition-colors"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           title="重置为默认值"
         >
           <UiIcon name="refresh" size={12} />
@@ -131,24 +122,26 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
       </div>
 
       {activeTab === 'presets' ? (
-        <div className="flex items-center gap-1.5 overflow-x-auto py-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
           {PRESETS.map((p) => {
             const isMatch =
               adjustments.brightness === p.values.brightness &&
               adjustments.contrast === p.values.contrast &&
               adjustments.saturation === p.values.saturation &&
-              adjustments.sharpen === p.values.sharpen
+              adjustments.sharpen === p.values.sharpen &&
+              adjustments.blur === p.values.blur
             return (
               <button
                 key={p.label}
+                type="button"
                 onClick={() => {
                   onChange(p.values)
                   commitNow()
                 }}
-                className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] text-center transition-all ${
+                className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-medium text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isMatch
-                    ? 'bg-emerald-500 text-zinc-950 font-medium shadow-md shadow-emerald-500/20'
-                    : 'bg-zinc-800/60 hover:bg-zinc-800 text-zinc-300'
+                    ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-zinc-950 shadow-sm shadow-emerald-500/25'
+                    : 'bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800/80 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                 }`}
               >
                 {p.label}
@@ -157,7 +150,7 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
           })}
         </div>
       ) : (
-        <div className="flex flex-col gap-2 py-1">
+        <div className="flex flex-col gap-2 py-0.5">
           {[
             { label: '亮度', field: 'brightness' as const, min: -100, max: 100 },
             { label: '对比度', field: 'contrast' as const, min: -100, max: 100 },
@@ -166,16 +159,17 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
             { label: '模糊', field: 'blur' as const, min: 0, max: 20 },
           ].map(({ label, field, min, max }) => (
             <div key={field} className="flex items-center gap-3">
-              <span className="w-12 text-[11px] text-zinc-400">{label}</span>
+              <span className="w-12 text-[11px] text-zinc-600 dark:text-zinc-400">{label}</span>
               <input
                 type="range"
                 min={min}
                 max={max}
+                aria-label={label}
                 value={adjustments[field]}
                 onChange={(e) => updateField(field, Number(e.target.value))}
                 className="flex-1"
               />
-              <span className="w-8 text-[11px] text-right font-mono text-zinc-400">
+              <span className="w-8 text-[11px] text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
                 {adjustments[field]}
               </span>
             </div>

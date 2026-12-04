@@ -1,10 +1,11 @@
 import React from 'react'
 import { formatBytes } from '../../domain/format'
+import { UiIcon } from '../ui/UiIcon'
+import { LiquidGlass, Tag } from '../kit'
 
 /**
  * One entry of the multi-image working set: a user-loaded image with its own
- * decoupled session. `rootId` is the session key — derived documents (erase
- * results) stay inside their root's history and never get a list entry.
+ * decoupled session.
  */
 export interface OpenImageItem {
   rootId: string
@@ -25,67 +26,84 @@ interface ImageListPanelProps {
 }
 
 /**
- * Left-side working-set list, shown once more than one image is open. Same
- * glass-panel language as the tool sub-toolbars (zinc-900/95 + backdrop blur +
- * white/10 border); the active image carries the emerald ring.
+ * Left-side working-set rail (已查 awesome-ui registry 无对应垂直缩略图工作集组件，
+ * 外壳采用 #216 LiquidGlass + #70 Tag，交互逻辑自研).
  */
-export const ImageListPanel: React.FC<ImageListPanelProps> = ({ images, activeRootId, disabled = false, onSelect, onClose }) => {
+export const ImageListPanel: React.FC<ImageListPanelProps> = ({
+  images,
+  activeRootId,
+  disabled = false,
+  onSelect,
+  onClose,
+}) => {
   if (images.length < 2) return null
 
   return (
     <aside
       data-testid="image-list-panel"
-      className={`absolute left-3 top-20 bottom-28 z-30 w-[104px] flex flex-col rounded-2xl bg-zinc-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl overflow-hidden ${disabled ? 'opacity-60' : ''}`}
+      className={`absolute left-3 top-20 bottom-28 z-30 w-[108px] flex flex-col ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
     >
-      <div className="px-2.5 pt-2 pb-1.5 text-[10px] font-medium text-zinc-500 border-b border-zinc-800/80 shrink-0">
-        图片 · {images.length}
-      </div>
-      <div className="flex-1 overflow-y-auto p-1.5 flex flex-col gap-1.5">
-        {images.map((img) => {
-          const active = img.rootId === activeRootId
-          return (
-            <div key={img.rootId} className="relative group shrink-0">
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onSelect(img.rootId)}
-                title={`${img.name} · ${img.width}×${img.height} · ${formatBytes(img.size)}`}
-                className={`w-full text-left rounded-xl p-1 transition-all border ${
-                  active
-                    ? 'bg-zinc-800/80 border-emerald-500/60 shadow-md shadow-emerald-500/10'
-                    : 'bg-zinc-800/30 border-transparent hover:bg-zinc-800/60 hover:border-zinc-700'
-                }`}
-              >
-                <img
-                  src={img.url}
-                  alt={img.name}
-                  className={`w-full aspect-[4/3] object-cover rounded-lg ${active ? 'ring-1 ring-emerald-400/70' : 'ring-1 ring-white/5'}`}
-                />
-                <div className="px-0.5 pt-1 pb-0.5">
-                  <div className={`text-[10px] truncate ${active ? 'text-emerald-300' : 'text-zinc-300'}`}>{img.name}</div>
-                  <div className="text-[9px] text-zinc-500 font-mono">
-                    {img.width}×{img.height} · {formatBytes(img.size)}
-                  </div>
-                </div>
-              </button>
-              {images.length > 1 && (
+      <LiquidGlass variant="card" intensity="regular" interactive={false} glareOpacity={0.12} className="h-full flex flex-col !rounded-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5 border-b border-zinc-200/70 dark:border-zinc-800/80 shrink-0">
+          <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">图片</span>
+          <Tag label={String(images.length)} tone="neutral" size="sm" />
+        </div>
+        <div className="flex-1 overflow-y-auto p-1.5 flex flex-col gap-1.5">
+          {images.map((img) => {
+            const active = img.rootId === activeRootId
+            return (
+              <div key={img.rootId} className="relative group shrink-0">
                 <button
                   type="button"
                   disabled={disabled}
-                  title="从工作区移除"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onClose(img.rootId)
-                  }}
-                  className="absolute -top-1.5 -right-1.5 w-4.5 h-4.5 min-w-[18px] min-h-[18px] hidden group-hover:flex items-center justify-center rounded-full bg-zinc-700 hover:bg-rose-500 text-zinc-200 hover:text-white text-[9px] leading-none shadow-md transition-colors"
+                  onClick={() => onSelect(img.rootId)}
+                  title={`${img.name} · ${img.width}×${img.height} · ${formatBytes(img.size)}`}
+                  className={`w-full text-left rounded-xl p-1 transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    active
+                      ? 'bg-emerald-50/90 dark:bg-zinc-800/90 border-emerald-500/70 shadow-sm shadow-emerald-500/15'
+                      : 'bg-white/50 dark:bg-zinc-800/35 border-transparent hover:bg-white/90 dark:hover:bg-zinc-800/70 hover:border-zinc-200 dark:hover:border-zinc-700'
+                  }`}
                 >
-                  ✕
+                  <img
+                    src={img.url}
+                    alt={img.name}
+                    className={`w-full aspect-[4/3] object-cover rounded-lg ${
+                      active ? 'ring-1 ring-emerald-500/70' : 'ring-1 ring-zinc-200/70 dark:ring-white/5'
+                    }`}
+                  />
+                  <div className="px-0.5 pt-1 pb-0.5">
+                    <div
+                      className={`text-[10px] truncate font-medium ${
+                        active ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {img.name}
+                    </div>
+                    <div className="text-[9px] text-zinc-500 dark:text-zinc-400 font-mono">
+                      {img.width}×{img.height}
+                    </div>
+                  </div>
                 </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                {images.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={`关闭 ${img.name}`}
+                    title="从工作区移除"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onClose(img.rootId)
+                    }}
+                    className="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-zinc-700/90 dark:bg-zinc-700 hover:bg-rose-500 text-white shadow-md transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                  >
+                    <UiIcon name="x" size={11} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </LiquidGlass>
     </aside>
   )
 }

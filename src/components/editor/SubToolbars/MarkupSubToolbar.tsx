@@ -1,5 +1,7 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { UiIcon, type UiIconName } from '../../ui/UiIcon'
+import { ColorPickerPopover, SegmentedControl, StepSlider } from '../../kit'
+import { ANNOTATION_COLORS, SUBTOOLBAR_PANEL_CLASS } from './shared'
 
 export type MarkupMode = 'brush' | 'highlighter' | 'arrow' | 'rect' | 'ellipse'
 
@@ -12,29 +14,18 @@ interface MarkupSubToolbarProps {
   onWidthSelect: (width: number) => void
 }
 
-const COLORS = [
-  '#ef4444', // Red
-  '#f97316', // Orange
-  '#eab308', // Yellow
-  '#22c55e', // Green
-  '#3b82f6', // Blue
-  '#a855f7', // Purple
-  '#ffffff', // White
-  '#000000', // Black
+const WIDTH_STEPS = [
+  { label: '细', value: 3 },
+  { label: '中', value: 6 },
+  { label: '粗', value: 12 },
 ]
 
-const WIDTHS = [
-  { label: '细', value: 3, dotSize: 4 },
-  { label: '中', value: 6, dotSize: 7 },
-  { label: '粗', value: 12, dotSize: 11 },
-]
-
-const MODES: Array<{ mode: MarkupMode; label: string; icon: UiIconName }> = [
-  { mode: 'brush', label: '画笔', icon: 'brush' },
-  { mode: 'highlighter', label: '荧光笔', icon: 'highlighter' },
-  { mode: 'arrow', label: '箭头', icon: 'arrow' },
-  { mode: 'rect', label: '矩形', icon: 'square' },
-  { mode: 'ellipse', label: '圆形', icon: 'circle' },
+const MODES: Array<{ value: MarkupMode; label: string; icon: UiIconName }> = [
+  { value: 'brush', label: '画笔', icon: 'brush' },
+  { value: 'highlighter', label: '荧光', icon: 'highlighter' },
+  { value: 'arrow', label: '箭头', icon: 'arrow' },
+  { value: 'rect', label: '矩形', icon: 'square' },
+  { value: 'ellipse', label: '圆形', icon: 'circle' },
 ]
 
 export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
@@ -45,66 +36,104 @@ export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
   onColorSelect,
   onWidthSelect,
 }) => {
+  const [showPicker, setShowPicker] = useState(false)
+  const pickerWrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!showPicker) return undefined
+    const onDown = (e: MouseEvent) => {
+      if (pickerWrapRef.current && !pickerWrapRef.current.contains(e.target as Node)) {
+        setShowPicker(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPicker(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [showPicker])
+
+  const widthIndex = Math.max(
+    0,
+    WIDTH_STEPS.findIndex((s) => s.value === currentWidth),
+  )
+
   return (
-    <div className="flex max-w-full items-center overflow-x-auto whitespace-nowrap [&>*]:shrink-0 gap-2 px-3 py-1.5 rounded-2xl bg-zinc-900/90 backdrop-blur-2xl border border-white/10 shadow-2xl text-xs text-zinc-300">
-      {/* Submode toggles */}
-      <div className="flex items-center gap-0.5">
-        {MODES.map((m) => (
+    <div className="relative flex flex-col items-center">
+      {showPicker && (
+        <div ref={pickerWrapRef} className="oi-zoom-in mb-2 z-50">
+          <ColorPickerPopover
+            value={currentColor}
+            documentColors={ANNOTATION_COLORS}
+            showHexInput
+            showRgbInputs={false}
+            onChange={(hex) => onColorSelect(hex)}
+          />
+        </div>
+      )}
+
+      <div className={`oi-slide-up flex max-w-full items-center overflow-x-auto whitespace-nowrap [&>*]:shrink-0 gap-2.5 px-3 py-1.5 rounded-2xl ${SUBTOOLBAR_PANEL_CLASS}`}>
+        <SegmentedControl
+          size="sm"
+          ariaLabel="标注形状"
+          value={currentMode}
+          onChange={(v) => onModeSelect(v as MarkupMode)}
+          options={MODES}
+        />
+
+        <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700/80" />
+
+        {/* Quick swatches + ColorPickerPopover trigger (#122) */}
+        <div className="flex items-center gap-1.5 px-0.5">
+          {ANNOTATION_COLORS.map((c) => {
+            const isSelected = currentColor.toLowerCase() === c.toLowerCase()
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-label={`选择颜色 ${c}`}
+                onClick={() => onColorSelect(c)}
+                className={`w-4 h-4 rounded-full border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  isSelected
+                    ? 'scale-125 ring-2 ring-emerald-500 ring-offset-1 ring-offset-white dark:ring-offset-zinc-900 border-emerald-400'
+                    : 'border-zinc-300 dark:border-zinc-700 hover:scale-110'
+                }`}
+                style={{ backgroundColor: c }}
+              />
+            )
+          })}
           <button
-            key={m.mode}
-            onClick={() => onModeSelect(m.mode)}
-            title={m.label}
-            className={`p-1.5 rounded-xl transition-all ${
-              currentMode === m.mode
-                ? 'bg-emerald-500 text-zinc-950 shadow-md shadow-emerald-500/20'
-                : 'hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+            type="button"
+            onClick={() => setShowPicker((v) => !v)}
+            title="更多自定义颜色"
+            aria-label="打开取色面板"
+            className={`ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded-lg border transition-colors ${
+              showPicker
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                : 'border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-300 hover:border-emerald-500/60'
             }`}
           >
-            <UiIcon name={m.icon} size={15} />
+            <UiIcon name="sliders" size={12} />
           </button>
-        ))}
-      </div>
+        </div>
 
-      <div className="w-px h-4 bg-zinc-800 mx-0.5" />
+        <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700/80" />
 
-      {/* Color swatches */}
-      <div className="flex items-center gap-1.5 px-1">
-        {COLORS.map((c) => {
-          const isSelected = currentColor.toLowerCase() === c.toLowerCase()
-          return (
-            <button
-              key={c}
-              onClick={() => onColorSelect(c)}
-              className={`w-4 h-4 rounded-full transition-all relative ${
-                isSelected ? 'scale-125 ring-2 ring-emerald-400 ring-offset-1 ring-offset-zinc-900' : 'hover:scale-110'
-              }`}
-              style={{ backgroundColor: c }}
-            />
-          )
-        })}
-      </div>
-
-      <div className="w-px h-4 bg-zinc-800 mx-0.5" />
-
-      {/* Stroke weights */}
-      <div className="flex items-center gap-1">
-        {WIDTHS.map((w) => (
-          <button
-            key={w.value}
-            onClick={() => onWidthSelect(w.value)}
-            title={`${w.label}线条 (${w.value}px)`}
-            className={`w-6 h-6 rounded-xl flex items-center justify-center transition-all ${
-              currentWidth === w.value
-                ? 'bg-zinc-800 text-emerald-400 border border-zinc-700'
-                : 'hover:bg-zinc-800/60 text-zinc-400'
-            }`}
-          >
-            <span
-              className="rounded-full bg-current transition-all"
-              style={{ width: w.dotSize, height: w.dotSize }}
-            />
-          </button>
-        ))}
+        {/* Stroke thickness via #74 StepSlider */}
+        <div className="w-28 px-1">
+          <StepSlider
+            steps={WIDTH_STEPS.map((w) => w.label)}
+            value={widthIndex}
+            onChange={(idx) => {
+              const chosen = WIDTH_STEPS[idx]
+              if (chosen) onWidthSelect(chosen.value)
+            }}
+          />
+        </div>
       </div>
     </div>
   )
