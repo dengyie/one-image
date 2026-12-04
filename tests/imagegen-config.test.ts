@@ -484,4 +484,35 @@ describe('imagegen config captionModel', () => {
     expect(result.providers[0].captionModel).toBeUndefined()
     expect(result.warnings.some((w) => w.includes('captionModel not in models'))).toBe(true)
   })
+
+  it('parses responseFormat, label, and badge on openai-images and enforces dialect guard', () => {
+    const result = load({
+      ...VALID_PROVIDER,
+      models: [
+        {
+          id: 'gpt-image-2.6',
+          label: '  GPT Image 2.6  ',
+          badge: '新旗舰',
+          responseFormat: 'b64_json',
+        },
+        {
+          id: 'grok-imagine-image',
+          responseFormat: 'invalid-fmt',
+        },
+        {
+          id: 'gemini-3.1-flash-image',
+          dialect: 'gemini',
+          responseFormat: 'b64_json',
+        },
+      ],
+    })
+    const specs = result.providers[0].modelSpecs
+    expect(specs[0]?.label).toBe('GPT Image 2.6')
+    expect(specs[0]?.badge).toBe('新旗舰')
+    expect(specs[0]?.responseFormat).toBe('b64_json')
+    expect(specs[1]?.responseFormat).toBeUndefined()
+    expect(specs[2]?.responseFormat).toBeUndefined()
+    expect(result.warnings.some((w) => w.includes('responseFormat must be'))).toBe(true)
+    expect(result.warnings.some((w) => w.includes('responseFormat 只对 openai-images 方言生效'))).toBe(true)
+  })
 })

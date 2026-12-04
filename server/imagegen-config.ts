@@ -38,6 +38,12 @@ export interface ImagegenModelSpec {
   // and the capabilities projection hides it. Absent means false.
   captionOnly?: boolean
   generationConfig?: Record<string, unknown>
+  // Optional upstream response format hint (`openai-images` /images/generations
+  // only): e.g. `b64_json` avoids expiring or gateway-protected file URLs.
+  responseFormat?: 'b64_json' | 'url'
+  // Optional display metadata projected to the browser picker.
+  label?: string
+  badge?: string
   // Free-form operator hint for the picker: expected latency, quirks.
   note: string | null
   timeoutMs: number
@@ -104,6 +110,9 @@ interface RawModelInput {
   editModelId?: unknown
   captionOnly?: unknown
   generationConfig?: unknown
+  responseFormat?: unknown
+  label?: unknown
+  badge?: unknown
   note?: unknown
   timeoutMs?: unknown
 }
@@ -135,9 +144,9 @@ function parseStringList(raw: unknown, label: string, warnings: string[]): strin
   return undefined
 }
 
-function parseNote(raw: unknown, label: string, warnings: string[]): string | undefined {
+function parseTrimmedTag(raw: unknown, maxLen: number, label: string, warnings: string[]): string | undefined {
   if (raw === undefined) return undefined
-  if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim().slice(0, 80)
+  if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim().slice(0, maxLen)
   warnings.push(`${label}: must be a non-empty string; ignoring`)
   return undefined
 }
@@ -207,7 +216,7 @@ function validateProviders(raw: unknown, source: string, warnings: string[]): Im
     // Provider-level fallbacks keep their original meaning for string-form
     // model entries.
     const providerSizes = parseStringList(p.sizes, `${label} (${p.id}) sizes`, warnings)
-    const providerNote = parseNote(p.fixedSizeNote, `${label} (${p.id}) fixedSizeNote`, warnings)
+    const providerNote = parseTrimmedTag(p.fixedSizeNote, 80, `${label} (${p.id}) fixedSizeNote`, warnings)
     let providerEditsStyle = p.editsStyle === 'multipart' || p.editsStyle === 'xai-json' ? p.editsStyle : undefined
     if (p.editsStyle !== undefined && providerEditsStyle === undefined) {
       warnings.push(`${label} (${p.id}): editsStyle must be "multipart" or "xai-json"; ignoring`)
@@ -294,7 +303,9 @@ function validateProviders(raw: unknown, source: string, warnings: string[]): Im
       // `note` is a per-model declaration only: the provider-level
       // fixedSizeNote already lands in fixedSizeNote for string entries, and
       // leaking it into the model hint would render the same sentence twice.
-      const note = parseNote(m.note, `${modelLabel} (${id}) note`, warnings)
+      const note = parseTrimmedTag(m.note, 80, `${modelLabel} (${id}) note`, warnings)
+      const displayLabel = parseTrimmedTag(m.label, 40, `${modelLabel} (${id}) label`, warnings)
+      const badge = parseTrimmedTag(m.badge, 16, `${modelLabel} (${id}) badge`, warnings)
 
       const ownNote = parseFixedSizeNote(m.fixedSizeNote, `${modelLabel} (${id}) fixedSizeNote`, warnings)
       let fixedSizeNote = ownNote
@@ -371,6 +382,17 @@ function validateProviders(raw: unknown, source: string, warnings: string[]): Im
         captionOnly = undefined
       }
 
+      let responseFormat: 'b64_json' | 'url' | undefined
+      if (m.responseFormat !== undefined) {
+        if (m.responseFormat !== 'b64_json' && m.responseFormat !== 'url') {
+          warnings.push(`${modelLabel} (${id}): responseFormat must be "b64_json" or "url"; ignoring`)
+        } else if (dialect !== 'openai-images') {
+          warnings.push(`${modelLabel} (${id}): responseFormat 只对 openai-images 方言生效，已忽略`)
+        } else {
+          responseFormat = m.responseFormat
+        }
+      }
+
       pushSpec(
         {
           id,
@@ -382,6 +404,9 @@ function validateProviders(raw: unknown, source: string, warnings: string[]): Im
           ...(editModelId ? { editModelId } : {}),
           ...(captionOnly ? { captionOnly: true } : {}),
           ...(generationConfig ? { generationConfig } : {}),
+          ...(responseFormat ? { responseFormat } : {}),
+          ...(displayLabel ? { label: displayLabel } : {}),
+          ...(badge ? { badge } : {}),
           note: note ?? null,
           timeoutMs: clampTimeout(timeoutRaw ?? providerTimeoutRaw ?? 90_000),
         },

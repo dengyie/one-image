@@ -17,6 +17,7 @@ import {
   fetchImagegenQuota,
   generateImage,
   base64ToFile,
+  formatAspectOption,
   imagegenFailedCount,
   groupImagegenModels,
   resolveImagegenSelection,
@@ -53,12 +54,57 @@ interface ImageGenModalProps {
 }
 
 const referenceLimitMb = Math.round(REFERENCE_MAX_BYTES / 1024 / 1024)
+const RECENT_PROMPTS_KEY = 'oneimage-recent-prompts'
 
-const IMAGE_PROMPT_SUGGESTIONS = [
+const GENERAL_PROMPT_SUGGESTIONS = [
   '极简产品摄影，金属与磨砂玻璃质感，柔和棚拍光影',
   '电影感雨夜东京街头，霓虹水面倒影，高对比暗调',
   '清新日系胶片人像，窗边自然散射光，浅景深',
 ]
+
+const ANIME_PROMPT_SUGGESTIONS = [
+  '1girl, silver hair, blue eyes, sunlit cherry blossom garden, anime masterpiece, best quality',
+  '1boy, rooftop sunset, wind blowing school uniform, warm golden clouds, detailed anime illustration',
+  'cozy fantasy alchemy workshop interior, glowing potion bottles, warm lantern light, painterly anime background',
+]
+
+const EDIT_PROMPT_SUGGESTIONS = [
+  '保持主体与构图不变，整体转为赛博朋克雨夜霓虹光影风格',
+  '保持人物特征与姿态，改为吉卜力手绘水彩插画质感',
+  '保留前景主体，将背景替换为柔和纯白摄影棚商业背景',
+]
+
+const STYLE_MODIFIERS: Array<{ id: string; label: string; token: string }> = [
+  { id: 'photo', label: '写实摄影', token: '写实摄影，自然光线，真实景深与细腻质感' },
+  { id: 'cinema', label: '电影光影', token: '电影感构图，戏剧化明暗光影，丰富色调层次' },
+  { id: 'anime', label: '二次元', token: '精致二次元动漫插画，通透光影，细腻线条' },
+  { id: 'product', label: '商业产品', token: '商业静物棚拍，柔光箱轮廓高光，干净背景' },
+  { id: 'watercolor', label: '水彩手绘', token: '水彩手绘质感，柔和笔触晕染，纸张肌理' },
+  { id: 'cyber', label: '赛博霓虹', token: '赛博朋克霓虹反光，暗调质感，未来都市氛围' },
+]
+
+function readRecentPrompts(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.sessionStorage.getItem(RECENT_PROMPTS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 4) : []
+  } catch {
+    return []
+  }
+}
+
+function saveRecentPrompt(nextPrompt: string): string[] {
+  const clean = nextPrompt.trim()
+  if (!clean || typeof window === 'undefined') return []
+  const merged = [clean, ...readRecentPrompts().filter((p) => p !== clean)].slice(0, 4)
+  try {
+    window.sessionStorage.setItem(RECENT_PROMPTS_KEY, JSON.stringify(merged))
+  } catch {
+    // Ignore restricted sessionStorage
+  }
+  return merged
+}
 
 export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   isOpen,
@@ -76,6 +122,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   const [size, setSize] = useState('')
   const [count, setCount] = useState(1)
   const [prompt, setPrompt] = useState('')
+  const [recentPrompts, setRecentPrompts] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lastTimedOut, setLastTimedOut] = useState(false)
@@ -97,7 +144,9 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   useEffect(() => {
     if (!isOpen) return
     setError(null)
+    setLastTimedOut(false)
     setRevised(null)
+    setRecentPrompts(readRecentPrompts())
     let cancelled = false
     void fetchImagegenCapabilities().then((result) => {
       if (cancelled) return
@@ -141,6 +190,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setReference(null)
     setRevised(null)
     setError(null)
+    setLastTimedOut(false)
   }, [isOpen, initialPrompt])
 
   const provider = caps?.providers.find((p) => p.id === providerId)
@@ -150,7 +200,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   const sizes = modelInfo?.sizes ?? provider?.sizes ?? []
   const fixedSizeNote = modelInfo ? modelInfo.fixedSizeNote : (provider?.fixedSizeNote ?? null)
   const modelGroups = useMemo(() => (provider ? groupImagegenModels(provider.modelInfos) : []), [provider])
-  const editModels = provider?.modelInfos.filter((m) => m.edit).map((m) => m.id) ?? []
+  const editModels = provider?.modelInfos.filter((m) => m.edit).map((m) => m.label || m.id) ?? []
 
   const selectorModels = useMemo<ModelOption[]>(() => {
     if (!provider) return []
@@ -158,12 +208,13 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     for (const group of modelGroups) {
       for (const m of group.models) {
         const tags: string[] = []
+        if (m.badge) tags.push(m.badge)
         if (m.edit) tags.push('支持参考图')
         if (m.fixedSizeNote) tags.push(m.fixedSizeNote)
         options.push({
           id: m.id,
-          name: m.id,
-          provider: group.family,
+          name: m.label || m.id,
+          provider: m.label && m.label !== m.id ? `${group.family} · ${m.id}` : group.family,
           description: m.note ?? undefined,
           tags,
           isDefault: m.id === provider.defaultModel,
@@ -187,7 +238,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   const switchModel = (next: string) => {
     setModel(next)
     const nextInfo = provider?.modelInfos.find((m) => m.id === next)
-    setSize('')
+    setSize((prev) => (prev && nextInfo?.sizes.includes(prev) ? prev : ''))
     if (!nextInfo?.edit) setReference(null)
   }
 
@@ -226,27 +277,52 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     void acceptReference({ blob: Promise.resolve(file), mimeType: file.type })
   }
 
-  const handleGenerate = async () => {
-    if (!provider || !modelInfo) return
+  const toggleStyleToken = (token: string) => {
+    setPrompt((prev) => {
+      const trimmed = prev.trim()
+      if (trimmed.includes(token)) {
+        return trimmed
+          .replace(token, '')
+          .replace(/[，,]\s*[，,]/g, '，')
+          .replace(/^[，,\s]+|[，,\s]+$/g, '')
+      }
+      return trimmed ? `${trimmed}，${token}` : token
+    })
+  }
+
+  const handleGenerate = async (overrideModel?: string) => {
+    const targetModelId = overrideModel ?? model
+    const targetInfo = provider?.modelInfos.find((m) => m.id === targetModelId)
+    if (!provider || !targetInfo) return
     const cleanPrompt = prompt.trim()
     if (!cleanPrompt) {
       setError('请先输入提示词')
       return
     }
+
+    const effectiveRef = targetInfo.edit ? reference : null
+    const effectiveSize = size && targetInfo.sizes.includes(size) ? size : undefined
+    if (overrideModel) {
+      setModel(targetModelId)
+      if (!targetInfo.edit) setReference(null)
+      if (!effectiveSize) setSize('')
+    }
+
     setLoading(true)
     setError(null)
+    setLastTimedOut(false)
     setRevised(null)
     const controller = new AbortController()
     abortRef.current = controller
     const result = await generateImage(
       {
         provider: provider.id,
-        model,
+        model: targetModelId,
         prompt: cleanPrompt,
-        size: size || undefined,
+        size: effectiveSize,
         n: count,
-        image: reference ? { mimeType: reference.mimeType, base64: reference.base64 } : undefined,
-        timeoutMs: (modelInfo.timeoutMs || provider.timeoutMs) + 5_000,
+        image: effectiveRef ? { mimeType: effectiveRef.mimeType, base64: effectiveRef.base64 } : undefined,
+        timeoutMs: (targetInfo.timeoutMs || provider.timeoutMs) + 5_000,
       },
       { signal: controller.signal },
     )
@@ -264,6 +340,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
       return
     }
     setLastTimedOut(false)
+    setRecentPrompts(saveRecentPrompt(cleanPrompt))
     if (result.data.revisedPrompt) setRevised(result.data.revisedPrompt)
     const files = result.data.images.map((image, index) => base64ToFile(image, index))
     if (files.length === 0) {
@@ -279,13 +356,22 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     })
   }
 
+  const promptSuggestions = useMemo(() => {
+    if (referenceReady && reference) return EDIT_PROMPT_SUGGESTIONS
+    if (model.startsWith('nai-diffusion')) return ANIME_PROMPT_SUGGESTIONS
+    return GENERAL_PROMPT_SUGGESTIONS
+  }, [model, reference, referenceReady])
+
+  const selectedSizeMeta = size ? formatAspectOption(size) : null
+  const canSwitchToDefault = Boolean(provider?.defaultModel && provider.defaultModel !== model)
+
   return (
     <Modal
       open={isOpen}
       onClose={onClose}
-      size="lg"
+      size="xl"
       title="AI 文生图 / 图生图"
-      description="云端生成或参考重绘后直接进入编辑工作台，密钥保存在服务端"
+      description="云端多模型调度，成图直接进入工作台无损编辑，API 密钥全程留在服务端"
     >
       <div
         className="space-y-4"
@@ -339,12 +425,13 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {modelInfo.badge && <Tag label={modelInfo.badge} tone="emerald" size="sm" />}
                 <Tag
-                  label={supportsEdit ? '支持参考图' : '不支持参考图'}
-                  tone={supportsEdit ? 'emerald' : 'neutral'}
+                  label={supportsEdit ? '支持参考图' : '纯文生图'}
+                  tone={supportsEdit ? 'sky' : 'neutral'}
                   size="sm"
                 />
-                {sizes.length > 0 && <Tag label="尺寸可选" tone="sky" size="sm" />}
+                {sizes.length > 0 && <Tag label={`${sizes.length} 档比例可选`} tone="neutral" size="sm" />}
                 {fixedSizeNote && <Tag label={fixedSizeNote} tone="neutral" size="sm" />}
                 {modelInfo.note && (
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{modelInfo.note}</span>
@@ -352,31 +439,51 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               </div>
             </div>
 
-            {/* Size & Batch Count */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-              <div>
+            {/* Aspect Ratio & Batch Count */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+              <div className="md:col-span-7">
                 <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                  请求尺寸
+                  画面比例与尺寸
                 </span>
-                {sizes.length > 0 ? (
+                {sizes.length > 0 && sizes.length <= 4 ? (
                   <>
-                    <select
-                      aria-label="请求尺寸"
+                    <SegmentedControl
+                      size="sm"
+                      fullWidth
+                      ariaLabel="画面比例选择"
                       value={size}
-                      onChange={(e) => setSize(e.target.value)}
-                      className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
-                    >
-                      <option value="">模型默认</option>
-                      {sizes.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      部分模型会按自身比例出图，实际像素以结果为准
+                      onChange={setSize}
+                      options={[
+                        { value: '', label: '默认' },
+                        ...sizes.map((s) => ({
+                          value: s,
+                          label: formatAspectOption(s).label,
+                        })),
+                      ]}
+                    />
+                    <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {selectedSizeMeta
+                        ? `请求像素：${selectedSizeMeta.pixels}（成图将自动回读实际宽高）`
+                        : '由模型按提示词自动选择最佳构图比例'}
                     </p>
                   </>
+                ) : sizes.length > 4 ? (
+                  <select
+                    aria-label="请求尺寸"
+                    value={size}
+                    onChange={(e) => setSize(e.target.value)}
+                    className="w-full rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">模型默认</option>
+                    {sizes.map((s) => {
+                      const fmt = formatAspectOption(s)
+                      return (
+                        <option key={s} value={s}>
+                          {fmt.label} ({fmt.pixels})
+                        </option>
+                      )
+                    })}
+                  </select>
                 ) : (
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed pt-1">
                     {fixedSizeNote ? `固定比例：${fixedSizeNote}；` : '尺寸由模型自行决定，'}
@@ -385,7 +492,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                 )}
               </div>
 
-              <div>
+              <div className="md:col-span-5">
                 <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                   生成张数（多张并行）
                 </span>
@@ -400,7 +507,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               </div>
             </div>
 
-            {/* Reference Image Section (always visible; shows honest hint when model doesn't support edit) */}
+            {/* Reference Image Section */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -435,7 +542,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               >
                 {capsLoaded && !referenceReady ? (
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                    当前模型不支持参考图（图生图）。
+                    当前模型专注纯文生图，不支持参考图（图生图）。
                     {editModels.length > 0
                       ? `切换到 ${editModels.join(' / ')} 后可拖入或粘贴底图。`
                       : '切换到支持参考图的模型后可拖入底图。'}
@@ -507,15 +614,33 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               </div>
             </div>
 
-            {/* Prompt Inspirations (#9) & ChatPromptInput (#1) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+            {/* Style Chips + Prompt Inspirations (#9) + Recent Prompts + ChatPromptInput (#1) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">画面提示词</span>
-                <span className="text-[11px] text-zinc-400">点击下方示例可快速填入</span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {STYLE_MODIFIERS.map((mod) => {
+                    const active = prompt.includes(mod.token)
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        onClick={() => toggleStyleToken(mod.token)}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+                          active
+                            ? 'bg-emerald-600 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-500 dark:text-zinc-950'
+                            : 'bg-zinc-100/80 dark:bg-zinc-800/80 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-emerald-500/60'
+                        }`}
+                      >
+                        {active ? `✓ ${mod.label}` : `+ ${mod.label}`}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               <PromptChips
-                suggestions={IMAGE_PROMPT_SUGGESTIONS}
+                suggestions={promptSuggestions}
                 onSelect={(s) => setPrompt(s)}
                 className="!my-0"
               />
@@ -529,8 +654,29 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                 allowAttachments={referenceReady}
                 accept="image/png,image/jpeg,image/webp"
                 onAddAttachment={(f) => useFile(f)}
-                placeholder="描述你想生成的画面（Enter 立即生成，Shift+Enter 换行）"
+                placeholder={
+                  model.startsWith('nai-diffusion')
+                    ? '支持 Danbooru 标签或中英文描述（Enter 立即生成，Shift+Enter 换行）'
+                    : '描述你想生成的画面或修改指令（Enter 立即生成，Shift+Enter 换行）'
+                }
               />
+
+              {recentPrompts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-zinc-400 dark:text-zinc-500 shrink-0">最近使用：</span>
+                  {recentPrompts.map((rp) => (
+                    <button
+                      key={rp}
+                      type="button"
+                      onClick={() => setPrompt(rp)}
+                      title={rp}
+                      className="max-w-[190px] truncate px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800/70 text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 border border-zinc-200/70 dark:border-zinc-700/70 transition-colors"
+                    >
+                      {rp}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {initialPrompt && (
                 <AlertBanner
@@ -551,11 +697,23 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                 title={lastTimedOut ? '生成超时' : '生成失败'}
                 description={
                   lastTimedOut
-                    ? `${error} — 上游未出图，本次额度已退还；渠道拥堵时换更快的模型（如 gpt-image-1）更容易成功。`
+                    ? `${error} — 上游未出图，本次额度已退还；渠道拥堵时可切换主力模型重试。`
                     : error
                 }
-                actionText={lastTimedOut && prompt.trim() ? '重试一次' : undefined}
-                onAction={lastTimedOut ? () => void handleGenerate() : undefined}
+                actionText={
+                  prompt.trim()
+                    ? canSwitchToDefault
+                      ? '切换主力模型重试'
+                      : lastTimedOut
+                        ? '重试一次'
+                        : undefined
+                    : undefined
+                }
+                onAction={
+                  prompt.trim() && (canSwitchToDefault || lastTimedOut)
+                    ? () => void handleGenerate(canSwitchToDefault ? provider.defaultModel : undefined)
+                    : undefined
+                }
               />
             )}
 
@@ -579,7 +737,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
               ) : (
                 <>
                   <UiIcon name="sparkles" className="w-4 h-4" />
-                  <span>生成图片并进入画板</span>
+                  <span>{referenceReady && reference ? `使用 ${modelInfo.label || modelInfo.id} 图生图` : '生成图片并进入画板'}</span>
                 </>
               )}
             </button>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  formatAspectOption,
   generateVideo,
   groupImagegenModels,
   imagegenFailedCount,
@@ -170,5 +171,21 @@ describe('generateVideo timeout contract', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('NovelAI grouping & formatAspectOption', () => {
+  it('groups nai-diffusion models under NovelAI', () => {
+    const groups = groupImagegenModels([info('gpt-image-2'), info('nai-diffusion-4-5-full')])
+    expect(groups.map((g) => g.family)).toEqual(['GPT Image', 'NovelAI'])
+  })
+
+  it('formats standard and NovelAI aspect ratios into friendly labels', () => {
+    expect(formatAspectOption('1024x1024')).toEqual({ value: '1024x1024', label: '1:1 方形', pixels: '1024×1024' })
+    expect(formatAspectOption('1536x1024')).toEqual({ value: '1536x1024', label: '3:2 横图', pixels: '1536×1024' })
+    expect(formatAspectOption('1024x1536')).toEqual({ value: '1024x1536', label: '2:3 竖图', pixels: '1024×1536' })
+    expect(formatAspectOption('1216x832')).toEqual({ value: '1216x832', label: '3:2 横图', pixels: '1216×832' })
+    expect(formatAspectOption('832x1216')).toEqual({ value: '832x1216', label: '2:3 竖图', pixels: '832×1216' })
+    expect(formatAspectOption('1920x1080')).toEqual({ value: '1920x1080', label: '16:9 横图', pixels: '1920×1080' })
   })
 })

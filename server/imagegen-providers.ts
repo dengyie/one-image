@@ -295,6 +295,9 @@ async function fetchImageBytes(url: URL, provider: ImagegenProviderConfig, signa
     signal,
   })
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new ImagegenUpstreamError(`下载生成结果失败：上游媒体链接拒绝访问（HTTP ${response.status}）`, response.status, 502)
+    }
     throw new ImagegenUpstreamError(`下载生成结果失败：HTTP ${response.status}`, response.status, 502)
   }
   const buffer = await readMediaWithCap(response, MAX_IMAGE_BYTES, '生成结果超过 32MB 上限')
@@ -527,6 +530,7 @@ async function generateOpenAIImages(
   if (params.image) return editOpenAIImages(provider, params, spec, params.image, signal, fetchImpl)
   const body: Record<string, unknown> = { model: params.model, prompt: params.prompt, n: params.n }
   if (params.size) body.size = params.size
+  if (spec.responseFormat) body.response_format = spec.responseFormat
   const response = await upstreamFetch(fetchImpl, `${provider.baseUrl}/images/generations`, {
     method: 'POST',
     headers: {

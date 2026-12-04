@@ -9,40 +9,60 @@
       "apiKey": "REPLACE_WITH_PRODUCTION_NEWAPI_KEY",
       "timeoutMs": 95000,
       "mediaOrigin": "http://10.144.144.32:18000",
-      "defaultModel": "gpt-image-1",
+      "defaultModel": "gpt-image-2",
       "captionModel": "gemini-3.8-flash",
       "models": [
         {
+          "id": "gpt-image-2",
+          "label": "GPT Image 2",
+          "badge": "推荐主力",
+          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
+          "edit": true,
+          "note": "11 渠道高冗余主力，约 27-40s，文生图与图生图全能稳定"
+        },
+        {
+          "id": "gpt-image-2.6",
+          "label": "GPT Image 2.6",
+          "badge": "新旗舰",
+          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
+          "edit": true,
+          "responseFormat": "b64_json",
+          "note": "7 渠道新旗舰，约 32-45s，细节质感升级，支持参考图重绘"
+        },
+        {
+          "id": "gpt-image-2.5",
+          "label": "GPT Image 2.5",
+          "badge": "高细节",
+          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
+          "edit": true,
+          "note": "10 渠道多路供给，约 25-45s，支持参考图重绘"
+        },
+        {
+          "id": "gpt-image-1",
+          "label": "GPT Image 1",
+          "badge": "快速稳健",
+          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
+          "edit": true,
+          "note": "约 24-35s，响应稳健，支持原生 multipart 图生图"
+        },
+        {
+          "id": "nai-diffusion-4-5-full",
+          "label": "NovelAI 4.5 Full",
+          "badge": "二次元",
+          "sizes": ["1024x1024", "1216x832", "832x1216"],
+          "edit": false,
+          "responseFormat": "b64_json",
+          "note": "约 10-19s 极速直出，精准遵循 1:1 / 3:2 / 2:3 像素，二次元插画专精"
+        },
+        {
           "id": "grok-imagine-image",
+          "label": "Grok Imagine",
+          "badge": "风格化",
           "sizes": ["1024x1024", "1536x1024", "1024x1536"],
           "edit": true,
           "editsStyle": "xai-json",
           "editModelId": "grok-imagine-image-edit",
-          "note": "grok2api 有额度时 5-11s，额度耗尽自动回退 CPA 约 30s；支持参考图（xAI JSON 方言）"
-        },
-        {
-          "id": "grok-imagine-image-2.0",
-          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
-          "note": "高峰期 90s 零响应或 530，早间 11-47s"
-        },
-        {
-          "id": "gpt-image-2",
-          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
-          "note": "约 34-44s，尊重尺寸，高冗余多渠道"
-        },
-        {
-          "id": "gpt-image-1",
-          "sizes": ["1024x1024", "1536x1024", "1024x1536"],
-          "edit": true,
-          "note": "约 27-35s，尊重尺寸，支持参考图（multipart 原生方言）；mesh 直连实测稳定"
-        },
-        {
-          "id": "gemini-3.1-flash-image",
-          "dialect": "gemini",
-          "edit": true,
-          "fixedSizeNote": "固定 1:1 方形输出",
-          "generationConfig": { "responseModalities": ["TEXT", "IMAGE"] },
-          "note": "约 30-95s；接受参考图；Google 渠道产物自带 SynthID 水印"
+          "note": "grok2api 有额度时 5-11s，额度耗尽自动回退 CPA 渠道；风格表现力强"
         },
         {
           "id": "grok-imagine-video",
@@ -61,15 +81,19 @@
         }
       ],
       "disabledModels": [
-        { "id": "gpt-image-1.5", "reason": "网关 default 分组无可用渠道（2026-11-04 实测）" },
-        { "id": "gpt-image-2.5-4k", "reason": "网关 default 分组无可用渠道（2026-11-04 实测）" },
-        { "id": "gpt-image-2.5", "reason": "单张 >120s，超 Cloudflare ~100s 边缘与 95s 上游预算，上线即必死按钮" },
-        { "id": "grok-imagine-image-edit", "reason": "网关无渠道；编辑面由基模 grok-imagine-image + xai-json 承担" },
-        { "id": "grok-imagine-image-lite", "reason": "实测会 503，不稳定" },
-        { "id": "grok-imagine-image-quality", "reason": "grok-official 分组未放通，503" },
-        { "id": "grok-imagine", "reason": "500，非可用图片模型" },
-        { "id": "nano-banana-2-lite", "reason": "上游无可用渠道（2026-11-04 实测 500）" },
-        { "id": "nano-banana-pro", "reason": "上游无可用渠道（2026-11-04 实测 500）" }
+        { "id": "grok-imagine-image-2.0", "reason": "当前仅挂 grok2api #345，image_pro 额度耗尽时直接 429，暂停曝光（2026-12-04）" },
+        { "id": "gemini-3.1-flash-image", "reason": "ch#278 无可用配额账号 503 且 ch#403 500，暂停曝光（2026-12-04）" },
+        { "id": "nai-diffusion", "reason": "ch#429 上游传输 500 不可达；同款引擎改用直连稳定的 nai-diffusion-4-5-full（2026-12-04）" },
+        { "id": "gpt-image-1.5", "reason": "仅 ch#181 P1 单渠且近期全失败" },
+        { "id": "gpt-image-2.5-4k", "reason": "单渠超 100s，超出 Cloudflare 边缘与 95s 上游预算" },
+        { "id": "grok-imagine-image-edit", "reason": "网关无独立渠道；编辑面由 grok-imagine-image + xai-json 承担" },
+        { "id": "grok-imagine-image-lite", "reason": "image_pro 额度池耗尽后持续 429" },
+        { "id": "grok-imagine-image-quality", "reason": "grok-official 分组不稳定" },
+        { "id": "grok-imagine", "reason": "仅 ch#302 单渠且实测失败" },
+        { "id": "nano-banana-2-lite", "reason": "上游无可用渠道（500）" },
+        { "id": "nano-banana-pro", "reason": "上游无可用渠道（500）" },
+        { "id": "muse-image", "reason": "仅 ch#418 单渠且实测 504" },
+        { "id": "halo-image", "reason": "付费按次直连渠道，未做真人预算开放" }
       ]
     }
   ]

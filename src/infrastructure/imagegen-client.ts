@@ -6,6 +6,10 @@
 /** Per-model capabilities as resolved by the server's config loader. */
 export interface ImagegenModelInfo {
   id: string
+  /** Optional friendly display label (falls back to `id`). */
+  label?: string | null
+  /** Optional short capability badge, e.g. "推荐主力" / "二次元". */
+  badge?: string | null
   /**
    * The endpoint surface this model speaks. Absent only when talking to a
    * server that predates the field; the 换源重绘 steering falls back to the
@@ -102,6 +106,7 @@ export function groupImagegenModels(models: ImagegenModelInfo[]): { family: stri
   const familyOf = (id: string): string => {
     if (id.startsWith('gpt-image')) return 'GPT Image'
     if (id.startsWith('grok-imagine')) return 'Grok Imagine'
+    if (id.startsWith('nai-diffusion')) return 'NovelAI'
     if (id.startsWith('gemini')) return 'Gemini'
     if (id.startsWith('nano-banana')) return 'Nano Banana'
     if (id.startsWith('dall-e')) return 'DALL·E'
@@ -122,6 +127,49 @@ export function groupImagegenModels(models: ImagegenModelInfo[]): { family: stri
     }
   }
   return groups
+}
+
+const KNOWN_ASPECT_LABELS: Record<string, string> = {
+  '1024x1024': '1:1 方形',
+  '1536x1024': '3:2 横图',
+  '1024x1536': '2:3 竖图',
+  '1216x832': '3:2 横图',
+  '832x1216': '2:3 竖图',
+}
+
+function gcd(a: number, b: number): number {
+  let x = Math.abs(a)
+  let y = Math.abs(b)
+  while (y !== 0) {
+    const t = x % y
+    x = y
+    y = t
+  }
+  return x || 1
+}
+
+/**
+ * Formats an upstream pixel string such as `"1536x1024"` into a human-friendly
+ * aspect-ratio label (`"3:2 横图"`) alongside normalized pixel dimensions
+ * (`"1536×1024"`).
+ */
+export function formatAspectOption(size: string): { value: string; label: string; pixels: string } {
+  const clean = size.trim()
+  const match = /^(\d+)x(\d+)$/i.exec(clean)
+  if (!match) return { value: clean, label: clean, pixels: clean }
+  const w = Number(match[1])
+  const h = Number(match[2])
+  const pixels = `${w}×${h}`
+  const preset = KNOWN_ASPECT_LABELS[`${w}x${h}`]
+  if (preset) return { value: clean, label: preset, pixels }
+  if (w > 0 && h > 0) {
+    const d = gcd(w, h)
+    const rw = w / d
+    const rh = h / d
+    const dir = rw === rh ? '方形' : rw > rh ? '横图' : '竖图'
+    return { value: clean, label: `${rw}:${rh} ${dir}`, pixels }
+  }
+  return { value: clean, label: pixels, pixels }
 }
 
 /**

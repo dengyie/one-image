@@ -162,4 +162,50 @@ describe('openai-images generations contract', () => {
     ).rejects.toThrow('不接受参考图')
     expect((fetchImpl as unknown as { mock: { calls: unknown[] } }).mock.calls).toHaveLength(0)
   })
+
+  it('forwards response_format when declared on the model spec and omits it otherwise', async () => {
+    const capturedWithFmt: { body?: string } = {}
+    await generateImages(
+      provider({
+        modelSpecs: [
+          { id: 'gpt-image-2.6', dialect: 'openai-images', sizes: [], fixedSizeNote: null, edit: false, editsStyle: 'multipart', responseFormat: 'b64_json', note: null, timeoutMs: 90_000 },
+        ],
+      }),
+      { model: 'gpt-image-2.6', prompt: 'p', n: 1 },
+      AbortSignal.timeout(5000),
+      jsonFetch({ data: [{ b64_json: B64 }] }, 200, capturedWithFmt)
+    )
+    expect(JSON.parse(capturedWithFmt.body!)).toEqual({
+      model: 'gpt-image-2.6',
+      prompt: 'p',
+      n: 1,
+      response_format: 'b64_json',
+    })
+
+    const capturedWithoutFmt: { body?: string } = {}
+    await generateImages(
+      provider(),
+      { model: 'gpt-image-2.5', prompt: 'p', n: 1 },
+      AbortSignal.timeout(5000),
+      jsonFetch({ data: [{ b64_json: B64 }] }, 200, capturedWithoutFmt)
+    )
+    expect(JSON.parse(capturedWithoutFmt.body!).response_format).toBeUndefined()
+  })
+
+  it('reports upstream 401/403 media URL rejections clearly', async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/images/generations')) {
+        return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example.com/private/img.png' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response('Unauthorized', { status: 401 })
+    }) as unknown as typeof fetch
+
+    await expect(
+      generateImages(provider(), { model: 'gpt-image-2.5', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
+    ).rejects.toThrow('上游媒体链接拒绝访问（HTTP 401）')
+  })
 })
