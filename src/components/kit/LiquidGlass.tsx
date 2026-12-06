@@ -152,14 +152,14 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       onClick={onClick}
       style={style}
       className={`liquid-glass-pane relative ${overflowVisible ? "overflow-visible" : "overflow-hidden"} text-[#1d1d1f] dark:text-[#f5f5f7] select-none transition-shadow duration-300 ${variantClasses} ${intensityClasses}
-        bg-white/65 dark:bg-[#16181d]/65
-        contrast-more:bg-white contrast-more:dark:bg-[#16181d] contrast-more:backdrop-blur-none
+        bg-white/78 dark:bg-[#14171f]/74
+        contrast-more:bg-white contrast-more:dark:bg-[#14171f] contrast-more:backdrop-blur-none
         motion-reduce:transform-none motion-reduce:transition-none
-        border border-white/50 dark:border-white/10
-        shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.7),inset_0_-1px_1px_0_rgba(0,0,0,0.06),0_8px_32px_rgba(0,0,0,0.06)]
-        dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.18),inset_0_-1px_1px_0_rgba(0,0,0,0.4),0_12px_40px_rgba(0,0,0,0.35)]
-        hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.85),inset_0_-1px_1px_0_rgba(0,0,0,0.08),0_14px_44px_rgba(0,0,0,0.1)]
-        dark:hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.25),inset_0_-1px_1px_0_rgba(0,0,0,0.45),0_16px_48px_rgba(0,0,0,0.45)]
+        border border-stone-300/75 dark:border-white/12
+        shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.8),inset_0_-1px_1px_0_rgba(0,0,0,0.05),0_8px_30px_rgba(28,25,23,0.07)]
+        dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.18),inset_0_-1px_1px_0_rgba(0,0,0,0.42),0_12px_40px_rgba(0,0,0,0.38)]
+        hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),inset_0_-1px_1px_0_rgba(0,0,0,0.07),0_14px_42px_rgba(28,25,23,0.1)]
+        dark:hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.24),inset_0_-1px_1px_0_rgba(0,0,0,0.48),0_16px_48px_rgba(0,0,0,0.48)]
         ${className}`}
     >
       {/* Specular refractive rim caustics sheen layer */}

@@ -32,6 +32,7 @@ export interface StudioTopBarProps {
   user: SafeUser | null
   historyCount: number
   themeMode?: ThemePreference
+  resolvedTheme?: ResolvedTheme
   onThemeChange: (mode: ThemePreference, resolved: ResolvedTheme) => void
   onOpenCommandPalette: () => void
   onOpenShortcuts: () => void
@@ -74,6 +75,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   user,
   historyCount,
   themeMode,
+  resolvedTheme = 'dark',
   onThemeChange,
   onOpenCommandPalette,
   onOpenShortcuts,
@@ -342,7 +344,26 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               </button>
             </Tooltip>
 
-            <ThemeToggle compact value={themeMode} onChange={onThemeChange} className="hidden sm:inline-flex" />
+            <div className="hidden sm:flex items-center">
+              <ThemeToggle compact={hasImage} value={themeMode} onChange={onThemeChange} />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = resolvedTheme === 'dark' ? 'light' : 'dark'
+                onThemeChange(next, next)
+              }}
+              aria-label={resolvedTheme === 'dark' ? '切换到白天主题' : '切换到夜晚主题'}
+              title={resolvedTheme === 'dark' ? '切换到白天主题' : '切换到夜晚主题'}
+              className="sm:hidden inline-flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <UiIcon
+                name={resolvedTheme === 'dark' ? 'sun' : 'moon'}
+                size={15}
+                className={resolvedTheme === 'dark' ? 'text-amber-400' : 'text-sky-600'}
+              />
+            </button>
 
             <button
               type="button"

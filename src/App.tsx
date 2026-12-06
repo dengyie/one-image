@@ -304,7 +304,7 @@ export function App() {
     [factory]
   )
 
-  const { themePreference, resolvedTheme, onThemeChange, setThemePreference } = useTheme()
+  const { themePreference, resolvedTheme, onThemeChange, setThemePreference, toggleDayNight } = useTheme()
   const { toasts, pushToast, dismissToast } = useToastQueue(3)
   const [showCommandPalette, setShowCommandPalette] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
@@ -369,31 +369,42 @@ export function App() {
     void refreshHistory()
   }, [refreshHistory])
 
-  // Imagegen capability probe: on mount and again whenever the window gains
-  // focus, so visitors with the page already open see the entry buttons as
-  // soon as the operator configures providers (no reload needed).
+  // Imagegen capability probe: on mount and when the window regains focus after
+  // a 30s cooldown, avoiding duplicate burst requests when focus flickers.
   useEffect(() => {
-    const probe = () => {
-      void fetchImagegenCapabilities().then((caps) => {
-        // `enabled` is the *image* surface flag (a video-only provider reports
-        // enabled:false); the video entry gates on its own section alone.
-        setImagegenEnabled(Boolean(caps?.enabled && caps.providers.length > 0))
-        setVideogenEnabled(Boolean((caps?.video?.providers.length ?? 0) > 0))
-        // 换源重绘 needs a declared captionModel, not merely a live imagegen:
-        // clicking the button without one buys a guaranteed error toast.
-        setImagegenCaptionEnabled(Boolean(caps?.providers.some((p) => p.captionModel)))
+    const CAPABILITIES_PROBE_COOLDOWN_MS = 30_000
+    let lastProbeAt = 0
+    let probing = false
+    const probe = (force = false) => {
+      const now = Date.now()
+      if (!force && (probing || now - lastProbeAt < CAPABILITIES_PROBE_COOLDOWN_MS)) return
+      probing = true
+      lastProbeAt = now
+      Promise.allSettled([
+        fetchImagegenCapabilities().then((caps) => {
+          // `enabled` is the *image* surface flag (a video-only provider reports
+          // enabled:false); the video entry gates on its own section alone.
+          setImagegenEnabled(Boolean(caps?.enabled && caps.providers.length > 0))
+          setVideogenEnabled(Boolean((caps?.video?.providers.length ?? 0) > 0))
+          // 换源重绘 needs a declared captionModel, not merely a live imagegen:
+          // clicking the button without one buys a guaranteed error toast.
+          setImagegenCaptionEnabled(Boolean(caps?.providers.some((p) => p.captionModel)))
+        }),
+        fetch('/api/v1/capabilities', { credentials: 'include' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { smartErase?: { lamaAvailable?: boolean; miganServerAvailable?: boolean } } | null) => {
+            setServerLamaAvailable(data?.smartErase?.lamaAvailable === true)
+            setServerMiganAvailable(data?.smartErase?.miganServerAvailable === true)
+          })
+          .catch(() => undefined),
+      ]).finally(() => {
+        probing = false
       })
-      void fetch('/api/v1/capabilities', { credentials: 'include' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { smartErase?: { lamaAvailable?: boolean; miganServerAvailable?: boolean } } | null) => {
-          setServerLamaAvailable(data?.smartErase?.lamaAvailable === true)
-          setServerMiganAvailable(data?.smartErase?.miganServerAvailable === true)
-        })
-        .catch(() => undefined)
     }
-    probe()
-    window.addEventListener('focus', probe)
-    return () => window.removeEventListener('focus', probe)
+    probe(true)
+    const onFocus = () => probe(false)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [])
 
   // Visible editor state: live gesture output wins over the committed snapshot.
@@ -1560,11 +1571,25 @@ export function App() {
         shortcut: '?',
       },
       {
-        id: 'theme-next',
-        label: `切换外观模式（当前：${themePreference === 'dark' ? '深色暗房' : themePreference === 'light' ? '浅色工作台' : '跟随系统'}）`,
-        hint: '在深色暗房 / 浅色工作台 / 自动之间循环',
-        icon: themePreference === 'light' ? 'sun' : themePreference === 'dark' ? 'moon' : 'monitor',
-        group: '外观',
+        id: 'theme-light',
+        label: '切换到白天主题（日光画室）',
+        hint: resolvedTheme === 'light' ? '当前正在使用 · 温暖明亮画室浅色' : '切换到温暖明亮的日光画室浅色界面',
+        icon: 'sun',
+        group: '外观主题',
+      },
+      {
+        id: 'theme-dark',
+        label: '切换到夜晚主题（深空暗房）',
+        hint: resolvedTheme === 'dark' ? '当前正在使用 · 高对比沉静暗房深色' : '切换到高对比沉静的深空暗房界面',
+        icon: 'moon',
+        group: '外观主题',
+      },
+      {
+        id: 'theme-auto',
+        label: '自动跟随昼夜与系统',
+        hint: themePreference === 'auto' ? '已启用（07:00–19:00 自动切白天，其余切夜晚）' : '按系统外观与昼夜时段自动切换',
+        icon: 'monitor',
+        group: '外观主题',
       },
     ]
 
@@ -1600,7 +1625,7 @@ export function App() {
     }
 
     return items
-  }, [currentState, currentUser, decodedSource, file, imagegenEnabled, isMac, themePreference, videogenEnabled])
+  }, [currentState, currentUser, decodedSource, file, imagegenEnabled, isMac, resolvedTheme, themePreference, videogenEnabled])
 
   const handleCommandSelect = useCallback(
     (item: CommandItem) => {
@@ -1615,12 +1640,15 @@ export function App() {
         case 'shortcuts':
           setShowShortcuts(true)
           break
-        case 'theme-next': {
-          const order = ['dark', 'light', 'auto'] as const
-          const next = order[(order.indexOf(themePreference) + 1) % order.length]
-          setThemePreference(next)
+        case 'theme-light':
+          setThemePreference('light')
           break
-        }
+        case 'theme-dark':
+          setThemePreference('dark')
+          break
+        case 'theme-auto':
+          setThemePreference('auto')
+          break
         case 'ai-image':
           setShowImageGenModal(true)
           break
@@ -1738,9 +1766,17 @@ export function App() {
       },
       {
         id: 'theme-cycle',
-        label: '切换浅色 / 深色主题',
-        hint: `当前：${themePreference === 'dark' ? '深色暗房' : themePreference === 'light' ? '浅色工作台' : '跟随系统'}`,
-        icon: themePreference === 'light' ? 'sun' : themePreference === 'dark' ? 'moon' : 'monitor',
+        label: resolvedTheme === 'dark' ? '切换到白天主题（日光画室）' : '切换到夜晚主题（深空暗房）',
+        hint: `当前：${
+          themePreference === 'auto'
+            ? resolvedTheme === 'dark'
+              ? '自动 · 夜晚暗房'
+              : '自动 · 白天画室'
+            : resolvedTheme === 'dark'
+            ? '夜晚暗房'
+            : '白天画室'
+        }`,
+        icon: resolvedTheme === 'dark' ? 'sun' : 'moon',
       },
       { id: 'command', label: '打开命令面板', icon: 'search' },
       { id: 'shortcuts', label: '快捷键速查', icon: 'keyboard' },
@@ -1758,7 +1794,7 @@ export function App() {
       list.push({ id: 'auth', label: '登录 / 注册账号', icon: 'user' })
     }
     return list
-  }, [currentUser, decodedSource, file, imagegenEnabled, themePreference, totalHistoryCount, videogenEnabled])
+  }, [currentUser, decodedSource, file, imagegenEnabled, resolvedTheme, themePreference, totalHistoryCount, videogenEnabled])
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[var(--canvas-bg)] text-zinc-900 dark:text-zinc-100 select-none transition-colors">
@@ -1799,6 +1835,7 @@ export function App() {
         user={currentUser}
         historyCount={totalHistoryCount}
         themeMode={themePreference}
+        resolvedTheme={resolvedTheme}
         onThemeChange={onThemeChange}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
         onOpenShortcuts={() => setShowShortcuts(true)}
@@ -2150,9 +2187,7 @@ export function App() {
             flushPendingPersist()
             setShowHistoryDrawer(true)
           } else if (id === 'theme-cycle') {
-            const order = ['dark', 'light', 'auto'] as const
-            const next = order[(order.indexOf(themePreference) + 1) % order.length]
-            setThemePreference(next)
+            toggleDayNight()
           } else if (id === 'command') {
             setShowCommandPalette(true)
           } else if (id === 'shortcuts') {

@@ -32,8 +32,8 @@ interface EmptyDropzoneProps {
 
 const ACCEPTED_MIME_TYPES = 'image/jpeg,image/png,image/webp,image/avif'
 const FORMAT_LABELS = ['JPEG', 'PNG', 'WebP', 'AVIF']
-const DARK_CONTOUR_INK: [number, number, number] = [0.22, 0.72, 0.54]
-const LIGHT_CONTOUR_INK: [number, number, number] = [0.09, 0.42, 0.3]
+const DARK_CONTOUR_INK: [number, number, number] = [0.24, 0.76, 0.58]
+const LIGHT_CONTOUR_INK: [number, number, number] = [0.14, 0.44, 0.34]
 
 export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   theme,
@@ -49,7 +49,13 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   const pasteShortcut = formatModKey('V', isMac)
 
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center px-4 pt-20 pb-8 overflow-y-auto bg-zinc-50 dark:bg-[#0c0e11] transition-colors">
+    <div className="relative w-full h-full flex flex-col items-center justify-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors">
+      <div
+        aria-hidden="true"
+        className={`fixed inset-0 pointer-events-none z-0 ${
+          theme === 'dark' ? 'oi-landing-night-glow' : 'oi-landing-day-glow'
+        }`}
+      />
       <Suspense fallback={null}>
         <FluidContourBackdrop
           className="fixed inset-0 pointer-events-none w-full h-full z-0"

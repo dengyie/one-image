@@ -6,6 +6,7 @@ import {
   AnimatedCounter,
   SpotlightGlareCard,
   StepSlider,
+  ThemeToggle,
   UsageMeter,
   ZoomControlBar,
 } from '../src/components/kit'
@@ -91,5 +92,16 @@ describe('studio UI & awesome-ui-kit contracts (SSR-safe)', () => {
     const src = readFileSync(resolve('src/components/auth/AuthModal.tsx'), 'utf8')
     expect(src).toContain('8-128 位')
     expect(src).toContain('password.length < 8')
+  })
+
+  it('renders Day/Night/Auto Chinese labels cleanly in ThemeToggle', () => {
+    const toggleHtml = renderToStaticMarkup(
+      React.createElement(ThemeToggle, { value: 'light', compact: false }),
+    )
+    expect(toggleHtml).toContain('白天')
+    expect(toggleHtml).toContain('夜晚')
+    expect(toggleHtml).toContain('自动')
+    expect(toggleHtml).toContain('data-theme-option="light"')
+    expect(toggleHtml).toContain('data-theme-option="dark"')
   })
 })

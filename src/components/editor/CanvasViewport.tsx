@@ -894,7 +894,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onDoubleClick={handleDoubleClick}
-      className={`relative w-full h-full overflow-hidden select-none touch-none flex items-center justify-center ${
+      className={`oi-studio-canvas-bg relative w-full h-full overflow-hidden select-none touch-none flex items-center justify-center ${
         activeTool === 'none' || isSpaceDownRef.current ? 'cursor-grab' : 'cursor-crosshair'
       }`}
     >

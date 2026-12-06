@@ -4,9 +4,11 @@
 @layer base {
   :root {
     color-scheme: light;
-    --canvas-bg: #eef0f3;
+    --canvas-bg: #ebe9e3;
+    --landing-bg: #f6f4ef;
+    --canvas-dot: rgba(120, 113, 102, 0.22);
     --checker-a: #ffffff;
-    --checker-b: #e2e6ec;
+    --checker-b: #e6e3dc;
     --oi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --oi-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
     --oi-dur-fast: 150ms;
@@ -16,9 +18,11 @@
 
   :root.dark {
     color-scheme: dark;
-    --canvas-bg: #0c0e11;
-    --checker-a: #16181d;
-    --checker-b: #20232b;
+    --canvas-bg: #0a0c10;
+    --landing-bg: #0a0c10;
+    --canvas-dot: rgba(148, 163, 184, 0.14);
+    --checker-a: #151820;
+    --checker-b: #1e222d;
   }
 
   * {
@@ -35,6 +39,32 @@
     background-color: var(--canvas-bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   }
+}
+
+/* Dual-mode studio precision dot-grid & alpha checkerboard */
+.oi-studio-canvas-bg {
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.oi-landing-day-glow {
+  background:
+    radial-gradient(75% 60% at 22% 18%, rgba(251, 191, 36, 0.14) 0%, transparent 70%),
+    radial-gradient(65% 55% at 82% 80%, rgba(16, 185, 129, 0.10) 0%, transparent 72%);
+}
+
+.oi-landing-night-glow {
+  background:
+    radial-gradient(70% 55% at 20% 18%, rgba(56, 189, 248, 0.08) 0%, transparent 70%),
+    radial-gradient(70% 60% at 80% 82%, rgba(16, 185, 129, 0.11) 0%, transparent 72%);
+}
+
+html.oi-theme-transition,
+html.oi-theme-transition *,
+html.oi-theme-transition *::before,
+html.oi-theme-transition *::after {
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, fill 220ms ease, stroke 220ms ease, box-shadow 220ms ease !important;
 }
 
 /* Dual-mode alpha checkerboard for transparent images */
@@ -334,6 +364,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html.oi-theme-transition,
+  html.oi-theme-transition *,
+  html.oi-theme-transition *::before,
+  html.oi-theme-transition *::after {
+    transition: none !important;
+  }
+
   .oi-fade-in,
   .oi-fade-out,
   .oi-zoom-in,
