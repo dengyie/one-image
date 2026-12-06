@@ -4,16 +4,13 @@ import type { SafeUser } from '../../infrastructure/auth-client'
 import { formatModKey, isMacPlatform } from '../../application/studio-shortcuts'
 import type { ResolvedTheme, ThemePreference } from '../../application/theme'
 import { UiIcon } from '../ui/UiIcon'
-import {
-  AccountSwitcher,
-  LiquidGlass,
-  StatusIndicator,
-  Tag,
-  ThemeToggle,
-  Tooltip,
-  ZoomControlBar,
-  type AccountSwitcherMenuItem,
-} from '../kit'
+import { AccountSwitcher, type AccountSwitcherMenuItem } from '../kit/AccountSwitcher'
+import { LiquidGlass } from '../kit/LiquidGlass'
+import { StatusIndicator } from '../kit/StatusIndicator'
+import { Tag } from '../kit/Tag'
+import { ThemeToggle } from '../kit/ThemeToggle'
+import { Tooltip } from '../kit/Tooltip'
+import { ZoomControlBar } from '../kit/ZoomControlBar'
 import { useEscapeHandler } from '../../application/escape-stack'
 
 export interface StudioTopBarProps {

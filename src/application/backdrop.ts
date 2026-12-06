@@ -1,4 +1,11 @@
-export type BackdropPresetId = 'ripples' | 'contour' | 'amber-embers' | 'drift-embers' | 'minimal'
+export type BackdropPresetId =
+  | 'ripples'
+  | 'aurora-silk'
+  | 'liquid-prism'
+  | 'nebula-flow'
+  | 'obsidian-mesh'
+  | 'contour'
+  | 'minimal'
 
 export const DEFAULT_BACKDROP: BackdropPresetId = 'ripples'
 export const BACKDROP_STORAGE_KEY = 'oneimage-backdrop'
@@ -22,28 +29,44 @@ export const BACKDROP_PRESETS: readonly BackdropPresetMeta[] = [
     nightSwatch: 'linear-gradient(135deg, #0a0c10 0%, #059669 36%, #0284c7 70%, #9333ea 100%)',
   },
   {
+    id: 'aurora-silk',
+    label: '极光丝绸',
+    tag: 'WebGL',
+    description: '流动极光与珠光丝绸幕帘，随指针风场轻柔偏折',
+    daySwatch: 'linear-gradient(135deg, #f6f4ef 0%, #a7f3d0 34%, #bfdbfe 68%, #f5d0fe 100%)',
+    nightSwatch: 'linear-gradient(135deg, #040812 0%, #10b981 36%, #06b6d4 66%, #8b5cf6 100%)',
+  },
+  {
+    id: 'liquid-prism',
+    label: '液态棱镜',
+    tag: 'WebGL',
+    description: '液态玻璃折射波纹与色散虹彩高光',
+    daySwatch: 'linear-gradient(135deg, #f5f3ee 0%, #bae6fd 35%, #fbcfe8 66%, #bbf7d0 100%)',
+    nightSwatch: 'linear-gradient(135deg, #06080f 0%, #0284c7 34%, #7c3aed 68%, #10b981 100%)',
+  },
+  {
+    id: 'nebula-flow',
+    label: '星云流场',
+    tag: 'WebGL',
+    description: '深空星云细丝与闪烁星尘，环绕指针引力涡旋',
+    daySwatch: 'linear-gradient(135deg, #f6f4ef 0%, #bae6fd 38%, #ddd6fe 72%, #99f6e4 100%)',
+    nightSwatch: 'linear-gradient(135deg, #04060d 0%, #1e3a8a 38%, #22d3ee 68%, #a855f7 100%)',
+  },
+  {
+    id: 'obsidian-mesh',
+    label: '黑曜流金',
+    tag: 'WebGL',
+    description: '丝滑 3D 液态渐变网格，暗夜流金与日光香槟',
+    daySwatch: 'linear-gradient(135deg, #f7f4ee 0%, #fde68a 36%, #a7f3d0 70%, #fecdd3 100%)',
+    nightSwatch: 'linear-gradient(135deg, #07070a 0%, #d97706 38%, #059669 72%, #be185d 100%)',
+  },
+  {
     id: 'contour',
     label: '流体等高线',
     tag: 'WebGL',
     description: '柔墨地形等高线随指针引力轻盈起伏',
     daySwatch: 'linear-gradient(135deg, #f6f4ef 0%, #e7e5dc 52%, #d1fae5 100%)',
     nightSwatch: 'linear-gradient(135deg, #0a0c10 0%, #0f1f1c 55%, #064e3b 100%)',
-  },
-  {
-    id: 'amber-embers',
-    label: '琥珀浮烬',
-    tag: 'Canvas',
-    description: '暖金微粒缓缓升腾，呈现柔和暖光与暗房氛围',
-    daySwatch: 'linear-gradient(135deg, #f6f4ef 0%, #fef3c7 52%, #f59e0b 100%)',
-    nightSwatch: 'linear-gradient(135deg, #0d0d0d 0%, #452e17 58%, #e6b745 100%)',
-  },
-  {
-    id: 'drift-embers',
-    label: '星尘微光',
-    tag: 'Canvas',
-    description: '青银微尘与细腻颗粒随视线轻盈漂移',
-    daySwatch: 'linear-gradient(135deg, #f6f4ef 0%, #e0f2fe 50%, #99f6e4 100%)',
-    nightSwatch: 'linear-gradient(135deg, #0a0d12 0%, #162a33 58%, #38bdf8 100%)',
   },
   {
     id: 'minimal',

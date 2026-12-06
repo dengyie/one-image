@@ -1,4 +1,4 @@
-import { resolveRenderDimensions } from './editor-renderer'
+import { resolveRenderDimensions } from './render-dimensions'
 
 // Reference-image preparation for image-to-image.
 //

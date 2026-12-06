@@ -317,6 +317,15 @@ input[type="range"]::-moz-range-thumb {
   animation: oi-media-reveal var(--oi-dur-slow) var(--oi-ease-out) both;
 }
 
+@keyframes oi-backdrop-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.oi-backdrop-reveal {
+  animation: oi-backdrop-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .oi-stagger-1 { animation-delay: 40ms; }
 .oi-stagger-2 { animation-delay: 80ms; }
 .oi-stagger-3 { animation-delay: 120ms; }
@@ -399,6 +408,7 @@ input[type="range"]::-moz-range-thumb {
   .oi-indeterminate-sweep,
   .oi-gen-glow,
   .oi-media-reveal,
+  .oi-backdrop-reveal,
   .generation-shimmer,
   .generation-sparkle,
   .generation-stage-icon,

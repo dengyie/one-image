@@ -1,10 +1,10 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { validateImageFile } from './application/file-policy'
-import { exportEditor, planRenderDimensions, PREVIEW_MAX_EDGE, renderEditor, resolveRenderDimensions, type DecodedSource } from './application/editor-renderer'
+import type { DecodedSource } from './application/editor-renderer'
+import { PREVIEW_MAX_EDGE, resolveRenderDimensions } from './application/render-dimensions'
 import { createBrowserCanvasFactory, decodeEditorSource } from './infrastructure/editor-canvas'
 import type { OpenImageItem } from './components/editor/ImageListPanel'
 import { MAX_OPEN_IMAGES, findRootIdForSession } from './domain/working-set'
-import { ImageListPanel } from './components/editor/ImageListPanel'
 import {
   type EditorState,
   type Adjustments,
@@ -33,35 +33,23 @@ import {
   type EditorSession,
 } from './domain/editor-session'
 import { createDocumentSwitcher, resolveSwitchDirection, type SwitchDirection } from './application/document-switch'
-import {
-  checkProvenance,
-  createProvenanceInput,
-  describeProvenanceResult,
-} from './infrastructure/provenance-client'
 import type { ProvenanceRouteResponse } from './infrastructure/provenance-client'
-import { CanvasViewport } from './components/editor/CanvasViewport'
 import { StudioTopBar } from './components/editor/StudioTopBar'
-import { BottomDock, type ActiveTool } from './components/editor/BottomDock'
+import type { ActiveTool } from './components/editor/BottomDock'
 import { EmptyDropzone } from './components/editor/EmptyDropzone'
 import type { ImageGenOutcome } from './components/imagegen/ImageGenModal'
 import { useTheme } from './application/use-theme'
 import { useBackdrop } from './application/use-backdrop'
-import { BACKDROP_PRESETS, getBackdropPresetMeta } from './application/backdrop'
+import { BACKDROP_PRESETS, getBackdropPresetMeta, normalizeBackdropPreset } from './application/backdrop'
 import { useToastQueue } from './application/use-toast'
 import { useStudioShortcuts } from './application/use-studio-shortcuts'
 import { formatModKey, isEditableTarget, isMacPlatform, modKeyCaps } from './application/studio-shortcuts'
-import {
-  ActionSheet,
-  CommandPalette,
-  ShortcutsOverlay,
-  ToastStack,
-  type ActionSheetAction,
-  type CommandItem,
-  type ShortcutGroup,
-} from './components/kit'
+import { ToastStack } from './components/kit/ToastStack'
+import type { ActionSheetAction } from './components/kit/ActionSheet'
+import type { CommandItem } from './components/kit/CommandPalette'
+import type { ShortcutGroup } from './components/kit/ShortcutsOverlay'
 import { REFERENCE_MAX_EDGE, prepareReferenceImage, type ReferenceSource } from './application/imagegen-input'
 import { captionImage, fetchImagegenCapabilities } from './infrastructure/imagegen-client'
-import { isProvenanceDetected } from './infrastructure/provenance-client'
 import type { LocalHistoryRecord, UnifiedHistoryItem } from './components/history/HistoryDrawer'
 import {
   fetchCurrentUser,
@@ -83,10 +71,8 @@ import {
 import type { MarkupMode } from './components/editor/SubToolbars/MarkupSubToolbar'
 import type { MosaicType, MosaicShape } from './components/editor/SubToolbars/MosaicSubToolbar'
 import type { WatermarkLayout, WatermarkEraseType, WatermarkTab } from './components/editor/SubToolbars/WatermarkSubToolbar'
-import { stripImageMetadata } from './application/image-metadata-stripper'
 import type { SmartEraseMode, FillProvider } from './infrastructure/inpaint/auto-route'
 import { useDraftPersistence } from './application/use-draft-persistence'
-import { runErasePipeline } from './application/smart-erase-run'
 import type { SmartEraseStage } from './infrastructure/inpaint/smart-erase'
 import { downloadBlob } from './infrastructure/download'
 import { computeFitScale, clampZoom, isNearActualSize, isViewportOffFit, resolveCompareSource, MAX_FIT_SCALE } from './components/image-editor-model'
@@ -137,10 +123,14 @@ function describeImageGenOutcome(outcome: ImageGenOutcome, count: number): strin
   return parts.join('，')
 }
 
-// Secondary flows are code-split: the five modals ship as separate chunks and
-// mount on first open (LazyMount keeps them mounted afterwards so their
-// internal state survives close/reopen exactly as the always-mounted build
-// did). The editor's first paint no longer pulls their weight.
+// Workspace & secondary overlays are code-split so first paint on the landing
+// page ships only the chrome, theme, and lightweight EmptyDropzone shell.
+const CanvasViewport = lazy(() => import('./components/editor/CanvasViewport').then((m) => ({ default: m.CanvasViewport })))
+const BottomDock = lazy(() => import('./components/editor/BottomDock').then((m) => ({ default: m.BottomDock })))
+const ImageListPanel = lazy(() => import('./components/editor/ImageListPanel').then((m) => ({ default: m.ImageListPanel })))
+const CommandPalette = lazy(() => import('./components/kit/CommandPalette').then((m) => ({ default: m.CommandPalette })))
+const ShortcutsOverlay = lazy(() => import('./components/kit/ShortcutsOverlay').then((m) => ({ default: m.ShortcutsOverlay })))
+const ActionSheet = lazy(() => import('./components/kit/ActionSheet').then((m) => ({ default: m.ActionSheet })))
 const ImageGenModal = lazy(() => import('./components/imagegen/ImageGenModal').then((m) => ({ default: m.ImageGenModal })))
 const VideoGenModal = lazy(() => import('./components/imagegen/VideoGenModal').then((m) => ({ default: m.VideoGenModal })))
 const AuthModal = lazy(() => import('./components/auth/AuthModal').then((m) => ({ default: m.AuthModal })))
@@ -719,11 +709,13 @@ export function App() {
       if (pristine && file.type === mime) {
         if (!stripMetadata) return { blob: file, filename: `${baseName}_original.${ext}` }
         if (mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp') {
+          const { stripImageMetadata } = await import('./application/image-metadata-stripper')
           const cleaned = await stripImageMetadata(file, mime)
           return { blob: cleaned.blob, filename: `${baseName}_privacy_cleaned.${ext}` }
         }
       }
 
+      const { exportEditor } = await import('./application/editor-renderer')
       const blob = await exportEditor(decodedSource, currentState, factory, mime, q / 100)
       return { blob, filename }
     },
@@ -806,6 +798,7 @@ export function App() {
     let cancelled = false
     const timer = window.setTimeout(async () => {
       try {
+        const { planRenderDimensions, renderEditor } = await import('./application/editor-renderer')
         const rendered = renderEditor(decodedSource, currentState, factory, PREVIEW_MAX_EDGE)
         const canvas = rendered.canvas as {
           convertToBlob?: (options?: { type: string; quality?: number }) => Promise<Blob>
@@ -836,7 +829,8 @@ export function App() {
     const startEpoch = docEpochRef.current
     setIsCheckingProvenance(true)
     try {
-      const { blob } = await exportImage('image/jpeg', 92)
+      const [{ blob }, { checkProvenance, createProvenanceInput, describeProvenanceResult, isProvenanceDetected }] =
+        await Promise.all([exportImage('image/jpeg', 92), import('./infrastructure/provenance-client')])
       const input = createProvenanceInput(blob, file.name)
       const result = await checkProvenance(input)
       if (docEpochRef.current !== startEpoch) return
@@ -998,6 +992,7 @@ export function App() {
     setSmartEraseError(null)
     setSmartEraseStage(null)
     try {
+      const { runErasePipeline } = await import('./application/smart-erase-run')
       const outcome = await runErasePipeline({
         decodedSource,
         file,
@@ -1069,10 +1064,12 @@ export function App() {
     if (!file || !decodedSource || !currentState) throw new Error('没有打开的图片')
     const pristine = editorStatesEqual(createEditorState(decodedSource.width, decodedSource.height), currentState)
     if (pristine) {
+      const { stripImageMetadata } = await import('./application/image-metadata-stripper')
       const output = await stripImageMetadata(file)
       const filename = `${file.name.replace(/\.[^/.]+$/, '')}_privacy_cleaned${extensionForMime(file.type)}`
       return { file: new File([output.blob], filename, { type: output.blob.type }), removed: output.removed }
     }
+    const { exportEditor } = await import('./application/editor-renderer')
     const blob = await exportEditor(decodedSource, currentState, factory, 'image/png', 1)
     return {
       file: new File([blob], `${file.name.replace(/\.[^/.]+$/, '')}_privacy_cleaned.png`, { type: blob.type }),
@@ -1131,6 +1128,8 @@ export function App() {
           blob = exported.blob
           filename = exported.filename
         }
+        const [{ checkProvenance, createProvenanceInput, describeProvenanceResult, isProvenanceDetected }] =
+          await Promise.all([import('./infrastructure/provenance-client')])
         const input = createProvenanceInput(blob, filename)
         const result = await checkProvenance(input)
         if (docEpochRef.current !== startEpoch) return
@@ -1174,7 +1173,8 @@ export function App() {
       // a transient connect failure must not downgrade the report to "unknown"
       // when a second attempt would answer. Same philosophy as the server's
       // connect-phase upstream retry (PR #43).
-      let result: Awaited<ReturnType<typeof checkProvenance>> | null = null
+      let result: ProvenanceRouteResponse | null = null
+      const { checkProvenance, createProvenanceInput } = await import('./infrastructure/provenance-client')
       for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
         try {
           if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -1307,6 +1307,7 @@ export function App() {
           return
         }
         decoded = await decodeEditorSource(blobSrc)
+        const { exportEditor } = await import('./application/editor-renderer')
         const blob = await exportEditor(decoded, item.localItem.editorState, factory, 'image/webp', 0.85)
         downloadBlob(blob, `${item.title}_exported.webp`)
         showToast(`已快速导出：${item.title}`, 'success')
@@ -1416,6 +1417,7 @@ export function App() {
   // the size the upload pipeline would keep anyway.
   const getCurrentReference = useCallback(async (): Promise<ReferenceSource | null> => {
     if (!decodedSource || !currentState) return null
+    const { renderEditor } = await import('./application/editor-renderer')
     const rendered = renderEditor(decodedSource, currentState, factory, REFERENCE_MAX_EDGE)
     const canvas = rendered.canvas
     if (canvas.convertToBlob) {
@@ -1696,6 +1698,12 @@ export function App() {
 
   const handleCommandSelect = useCallback(
     (item: CommandItem) => {
+      if (item.id.startsWith('backdrop-')) {
+        const nextBackdrop = normalizeBackdropPreset(item.id.slice('backdrop-'.length))
+        setBackdrop(nextBackdrop)
+        showToast(`已切换启动页背景：${getBackdropPresetMeta(nextBackdrop).label}`, 'success')
+        return
+      }
       switch (item.id) {
         case 'open-file':
           fileInputRef.current?.click()
@@ -1719,16 +1727,6 @@ export function App() {
         case 'settings':
           setShowSettingsDrawer(true)
           break
-        case 'backdrop-ripples':
-        case 'backdrop-contour':
-        case 'backdrop-amber-embers':
-        case 'backdrop-drift-embers':
-        case 'backdrop-minimal': {
-          const nextBackdrop = item.id.slice('backdrop-'.length) as typeof backdrop
-          setBackdrop(nextBackdrop)
-          showToast(`已切换启动页背景：${getBackdropPresetMeta(nextBackdrop).label}`, 'success')
-          break
-        }
         case 'ai-image':
           setShowImageGenModal(true)
           break
@@ -1972,7 +1970,16 @@ export function App() {
       />
 
       {file && decodedSource && currentState ? (
-        <>
+        <Suspense
+          fallback={
+            <div className="w-full h-full flex items-center justify-center bg-[var(--canvas-bg)]">
+              <div
+                className="w-6 h-6 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin"
+                aria-label="正在加载工作台"
+              />
+            </div>
+          }
+        >
 
           <ImageListPanel
             images={openImages}
@@ -2104,7 +2111,7 @@ export function App() {
               onCheckProvenance: handleCheckProvenance,
             }}
           />
-        </>
+        </Suspense>
       ) : (
         /* Empty State Dropzone with Recent Items shelf */
         <EmptyDropzone
@@ -2281,58 +2288,64 @@ export function App() {
         />
       </LazyMount>
 
-      {/* Root Overlays (always outside LiquidGlass backdrops) */}
-      <CommandPalette
-        items={commandItems}
-        isOpen={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        onSelect={handleCommandSelect}
-      />
+      {/* Root Overlays (always outside LiquidGlass backdrops, mounted lazily on first open) */}
+      <LazyMount open={showCommandPalette}>
+        <CommandPalette
+          items={commandItems}
+          isOpen={showCommandPalette}
+          onClose={() => setShowCommandPalette(false)}
+          onSelect={handleCommandSelect}
+        />
+      </LazyMount>
 
-      <ShortcutsOverlay
-        isOpen={showShortcuts}
-        groups={shortcutGroups}
-        onClose={() => setShowShortcuts(false)}
-      />
+      <LazyMount open={showShortcuts}>
+        <ShortcutsOverlay
+          isOpen={showShortcuts}
+          groups={shortcutGroups}
+          onClose={() => setShowShortcuts(false)}
+        />
+      </LazyMount>
 
-      <ActionSheet
-        open={showMobileSheet}
-        title="工作台快捷菜单"
-        description={file ? `${file.name}` : '浏览器本地像素级图像处理'}
-        actions={mobileActions}
-        onAction={(id) => {
-          setShowMobileSheet(false)
-          if (id === 'history') {
-            flushPendingPersist()
-            setShowHistoryDrawer(true)
-          } else if (id === 'theme-cycle') {
-            toggleDayNight()
-          } else if (id === 'theme-auto') {
-            setThemePreference('auto')
-          } else if (id === 'command') {
-            setShowCommandPalette(true)
-          } else if (id === 'settings') {
-            setShowSettingsDrawer(true)
-          } else if (id === 'shortcuts') {
-            setShowShortcuts(true)
-          } else if (id === 'ai-image') {
-            setShowImageGenModal(true)
-          } else if (id === 'ai-video') {
-            setShowVideoGenModal(true)
-          } else if (id === 'clean-watermark') {
-            void handleOneClickCleanWatermark()
-          } else if (id === 'replace') {
-            fileInputRef.current?.click()
-          } else if (id === 'revert') {
-            handleRevert()
-          } else if (id === 'profile') {
-            setShowProfileModal(true)
-          } else if (id === 'auth') {
-            setShowAuthModal(true)
-          }
-        }}
-        onCancel={() => setShowMobileSheet(false)}
-      />
+      <LazyMount open={showMobileSheet}>
+        <ActionSheet
+          open={showMobileSheet}
+          title="工作台快捷菜单"
+          description={file ? `${file.name}` : '浏览器本地像素级图像处理'}
+          actions={mobileActions}
+          onAction={(id) => {
+            setShowMobileSheet(false)
+            if (id === 'history') {
+              flushPendingPersist()
+              setShowHistoryDrawer(true)
+            } else if (id === 'theme-cycle') {
+              toggleDayNight()
+            } else if (id === 'theme-auto') {
+              setThemePreference('auto')
+            } else if (id === 'command') {
+              setShowCommandPalette(true)
+            } else if (id === 'settings') {
+              setShowSettingsDrawer(true)
+            } else if (id === 'shortcuts') {
+              setShowShortcuts(true)
+            } else if (id === 'ai-image') {
+              setShowImageGenModal(true)
+            } else if (id === 'ai-video') {
+              setShowVideoGenModal(true)
+            } else if (id === 'clean-watermark') {
+              void handleOneClickCleanWatermark()
+            } else if (id === 'replace') {
+              fileInputRef.current?.click()
+            } else if (id === 'revert') {
+              handleRevert()
+            } else if (id === 'profile') {
+              setShowProfileModal(true)
+            } else if (id === 'auth') {
+              setShowAuthModal(true)
+            }
+          }}
+          onCancel={() => setShowMobileSheet(false)}
+        />
+      </LazyMount>
 
       {/* Toast Notification Stack (#21) */}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />

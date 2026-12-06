@@ -1,6 +1,10 @@
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { UiIcon } from '../ui/UiIcon'
-import { EmptyStateStarter, FileDropzone, LiquidGlass, SpotlightGlareCard, Tag } from '../kit'
+import { FileDropzone } from '../kit/FileDropzone'
+import { LiquidGlass } from '../kit/LiquidGlass'
+import { SpotlightGlareCard } from '../kit/SpotlightGlareCard'
+import { Tag } from '../kit/Tag'
+import EmptyStateStarter from '../kit/EmptyStateStarter'
 import { DEFAULT_BACKDROP, type BackdropPresetId } from '../../application/backdrop'
 import type { ResolvedTheme } from '../../application/theme'
 import { formatRelativeTime } from '../../application/format-time'
@@ -9,14 +13,20 @@ import { formatModKey, isMacPlatform } from '../../application/studio-shortcuts'
 const PointerRipples = lazy(() =>
   import('../kit/PointerRipples').then((m) => ({ default: m.PointerRipples })),
 )
+const AuroraSilkBackdrop = lazy(() =>
+  import('../kit/AuroraSilkBackdrop').then((m) => ({ default: m.AuroraSilkBackdrop })),
+)
+const LiquidPrismBackdrop = lazy(() =>
+  import('../kit/LiquidPrismBackdrop').then((m) => ({ default: m.LiquidPrismBackdrop })),
+)
+const NebulaFlowBackdrop = lazy(() =>
+  import('../kit/NebulaFlowBackdrop').then((m) => ({ default: m.NebulaFlowBackdrop })),
+)
+const ObsidianMeshBackdrop = lazy(() =>
+  import('../kit/ObsidianMeshBackdrop').then((m) => ({ default: m.ObsidianMeshBackdrop })),
+)
 const FluidContourBackdrop = lazy(() =>
   import('../kit/FluidContourBackdrop').then((m) => ({ default: m.FluidContourBackdrop })),
-)
-const AmberEmbersBackdrop = lazy(() =>
-  import('../kit/AmberEmbersBackdrop').then((m) => ({ default: m.AmberEmbersBackdrop })),
-)
-const DriftEmbersBackdrop = lazy(() =>
-  import('../kit/DriftEmbersBackdrop').then((m) => ({ default: m.DriftEmbersBackdrop })),
 )
 
 export interface RecentItemPreview {
@@ -60,13 +70,37 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   const isMac = isMacPlatform()
   const pasteShortcut = formatModKey('V', isMac)
   const isDark = theme === 'dark'
+  // Defer heavy WebGL shader chunk & GPU context init until after First Paint so
+  // frame 0 paints immediately with lightweight CSS radial lighting.
+  const [backdropReady, setBackdropReady] = useState(false)
+
+  useEffect(() => {
+    let rafId = 0
+    let idleId = 0
+    let timeoutId = 0
+    const reveal = () => setBackdropReady(true)
+
+    rafId = window.requestAnimationFrame(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(reveal, { timeout: 140 })
+      } else {
+        timeoutId = window.setTimeout(reveal, 40)
+      }
+    })
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      if (idleId && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId)
+      if (timeoutId) window.clearTimeout(timeoutId)
+    }
+  }, [])
 
   return (
     <div
       data-active-backdrop={backdrop}
       className="relative w-full h-full flex flex-col items-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors"
     >
-      {(backdrop === 'ripples' || backdrop === 'contour' || backdrop === 'minimal') && (
+      {(!backdropReady || backdrop === 'ripples' || backdrop === 'contour' || backdrop === 'minimal') && (
         <div
           aria-hidden="true"
           className={`fixed inset-0 pointer-events-none z-0 ${
@@ -78,51 +112,35 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
       {backdrop === 'minimal' ? (
         <div data-backdrop="minimal" aria-hidden="true" className="hidden" />
       ) : (
-        <Suspense fallback={null}>
-          {backdrop === 'ripples' && (
-            <PointerRipples
-              ambientIntro
-              className="fixed inset-0 pointer-events-none w-full h-full z-0"
-              opacity={isDark ? 0.58 : 0.50}
-              curl={13}
-              colorSaturation={isDark ? 0.74 : 0.86}
-              colorValue={isDark ? 1.0 : 0.84}
-              colorIntensity={0.27}
-            />
-          )}
-          {backdrop === 'contour' && (
-            <FluidContourBackdrop
-              className="fixed inset-0 pointer-events-none w-full h-full z-0"
-              inkColor={isDark ? DARK_CONTOUR_INK : LIGHT_CONTOUR_INK}
-              speed={0.025}
-              interactive
-            />
-          )}
-          {backdrop === 'amber-embers' && (
-            <AmberEmbersBackdrop
-              interactive
-              baseColor={isDark ? '#0d0d0d' : '#f6f4ef'}
-              midColor={isDark ? '#23241b' : '#f3ece0'}
-              bloomColor={isDark ? '#6b5947' : '#e6c896'}
-              emberColor={isDark ? '#e6b745' : '#d97706'}
-              vignetteOpacity={isDark ? 0.62 : 0.06}
-              blendMode={isDark ? 'lighter' : 'source-over'}
-            />
-          )}
-          {backdrop === 'drift-embers' && (
-            <DriftEmbersBackdrop
-              interactive
-              baseColor={isDark ? '#0a0d12' : '#f6f4ef'}
-              midColor={isDark ? '#18212b' : '#edf3f1'}
-              bottomColor={isDark ? '#07090d' : '#e4ece9'}
-              bloomColor={isDark ? '#1f4e4b' : '#99e2cf'}
-              emberColor={isDark ? '#38bdf8' : '#0d9488'}
-              ashColor={isDark ? '#cbd5e1' : '#64748b'}
-              vignetteOpacity={isDark ? 0.2 : 0.04}
-              blendMode={isDark ? 'lighter' : 'source-over'}
-            />
-          )}
-        </Suspense>
+        backdropReady && (
+          <div className="fixed inset-0 pointer-events-none z-0 oi-backdrop-reveal">
+            <Suspense fallback={null}>
+              {backdrop === 'ripples' && (
+                <PointerRipples
+                  ambientIntro
+                  className="fixed inset-0 pointer-events-none w-full h-full z-0"
+                  opacity={isDark ? 0.58 : 0.50}
+                  curl={13}
+                  colorSaturation={isDark ? 0.74 : 0.86}
+                  colorValue={isDark ? 1.0 : 0.84}
+                  colorIntensity={0.27}
+                />
+              )}
+              {backdrop === 'aurora-silk' && <AuroraSilkBackdrop isDark={isDark} interactive />}
+              {backdrop === 'liquid-prism' && <LiquidPrismBackdrop isDark={isDark} interactive />}
+              {backdrop === 'nebula-flow' && <NebulaFlowBackdrop isDark={isDark} interactive />}
+              {backdrop === 'obsidian-mesh' && <ObsidianMeshBackdrop isDark={isDark} interactive />}
+              {backdrop === 'contour' && (
+                <FluidContourBackdrop
+                  className="fixed inset-0 pointer-events-none w-full h-full z-0"
+                  inkColor={isDark ? DARK_CONTOUR_INK : LIGHT_CONTOUR_INK}
+                  speed={0.025}
+                  interactive
+                />
+              )}
+            </Suspense>
+          </div>
+        )
       )}
 
       <div className="relative z-10 my-auto w-full max-w-xl flex flex-col items-center">
