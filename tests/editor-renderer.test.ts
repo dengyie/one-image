@@ -315,6 +315,74 @@ describe('render plan', () => {
     }),
   })
 
+  it('renders positioned, rotated, and phase-shifted watermark layers accurately', () => {
+    const mockSource: DecodedSource = { width: 400, height: 400, draw: () => {}, close: () => {} }
+    const translates: Array<[number, number]> = []
+    const rotates: number[] = []
+    const fillTexts: Array<[string, number, number]> = []
+
+    const factory = {
+      create: (width: number, height: number) => ({
+        width,
+        height,
+        getContext: () =>
+          new Proxy(
+            { canvas: { width, height } },
+            {
+              get: (target, prop) => {
+                if (prop in target) return (target as Record<string, unknown>)[prop as string]
+                if (prop === 'translate') return (x: number, y: number) => translates.push([x, y])
+                if (prop === 'rotate') return (rad: number) => rotates.push(rad)
+                if (prop === 'fillText') return (t: string, x: number, y: number) => fillTexts.push([t, x, y])
+                if (prop === 'measureText') return () => ({ width: 80 })
+                return () => {}
+              },
+            }
+          ) as never,
+      }),
+    }
+
+    const rotatedSingle = createEditorState(400, 400)
+    rotatedSingle.annotations = [
+      {
+        id: 'wm_dragged',
+        type: 'watermark',
+        text: 'OneImage',
+        watermarkStyle: 'corner',
+        watermarkPosition: { x: 0.25, y: 0.3 },
+        watermarkAngle: 20,
+        fontSize: 24,
+        color: '#ffffff',
+        strokeWidth: 0,
+      },
+    ]
+    renderEditor(mockSource, rotatedSingle, factory as never, { maxEdge: 400 })
+    expect(translates.some(([x, y]) => Math.abs(x - 100) < 1 && Math.abs(y - 120) < 1)).toBe(true)
+    expect(rotates.some((r) => Math.abs(r - (20 * Math.PI) / 180) < 0.001)).toBe(true)
+    expect(fillTexts).toContainEqual(['OneImage', 0, 0])
+
+    translates.length = 0
+    rotates.length = 0
+    fillTexts.length = 0
+
+    const shiftedTile = createEditorState(400, 400)
+    shiftedTile.annotations = [
+      {
+        id: 'wm_tile_shifted',
+        type: 'watermark',
+        text: 'TILE',
+        watermarkStyle: 'tile',
+        watermarkPosition: { x: 0.7, y: 0.4 },
+        color: '#ffffff',
+        strokeWidth: 0,
+      },
+    ]
+    renderEditor(mockSource, shiftedTile, factory as never, { maxEdge: 400 })
+    expect(rotates.length).toBeGreaterThan(0)
+    expect(fillTexts.length).toBeGreaterThan(5)
+    expect(fillTexts.some(([, x, y]) => x !== -Math.sqrt(400 * 400 * 2) / 2 || y !== -Math.sqrt(400 * 400 * 2) / 2)).toBe(true)
+  })
+
   it('derives the preview size from the state the renderer will draw', () => {
     const small = createEditorState(640, 400)
     expect(planRenderDimensions(small, PREVIEW_MAX_EDGE, false)).toEqual({ width: 640, height: 400 })

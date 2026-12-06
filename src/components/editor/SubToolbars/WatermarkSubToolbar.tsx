@@ -12,6 +12,17 @@ import {
 import type { ProvenanceRouteResponse } from '../../../infrastructure/provenance-client'
 import type { SmartEraseStage } from '../../../infrastructure/inpaint/smart-erase'
 import type { SmartEraseMode, EraseKind } from '../../../infrastructure/inpaint/auto-route'
+import type { AnnotationLayer } from '../../../domain/editor-state'
+import {
+  WATERMARK_ANGLE_MAX,
+  WATERMARK_ANGLE_MIN,
+  WATERMARK_FONT_SIZE_MAX,
+  WATERMARK_FONT_SIZE_MIN,
+  WATERMARK_QUICK_ANCHORS,
+  WATERMARK_TILE_DEFAULT_ANGLE,
+  resolveWatermarkAngle,
+  resolveWatermarkFontSize,
+} from '../../../domain/watermark-layout'
 import type { MosaicShape } from './MosaicSubToolbar'
 import { SUBTOOLBAR_PANEL_CLASS } from './shared'
 
@@ -20,7 +31,24 @@ export type WatermarkLayout = 'tile' | 'corner'
 export type WatermarkEraseType = EraseKind
 
 export interface WatermarkSubToolbarProps {
-  onAddWatermark: (options: { text: string; layout: WatermarkLayout; opacity: number; color: string }) => void
+  onAddWatermark: (options: {
+    text: string
+    layout: WatermarkLayout
+    opacity: number
+    color: string
+    fontSize?: number
+    angle?: number
+  }) => void
+  watermarks?: AnnotationLayer[]
+  selectedWatermarkId?: string | null
+  onSelectWatermark?: (id: string) => void
+  onUpdateWatermark?: (
+    id: string,
+    patch: Partial<AnnotationLayer>,
+    options?: { live?: boolean }
+  ) => void
+  onCommitWatermark?: () => void
+  onDeleteWatermark?: (id: string) => void
   onAddEraseRegion: () => void
   onCheckProvenance: (target: 'current' | 'original') => void
   onStripMetadata?: () => void
@@ -82,6 +110,12 @@ const WATERMARK_COLORS = [
 
 export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
   onAddWatermark,
+  watermarks = [],
+  selectedWatermarkId = null,
+  onSelectWatermark,
+  onUpdateWatermark,
+  onCommitWatermark,
+  onDeleteWatermark,
   onAddEraseRegion,
   onCheckProvenance,
   onStripMetadata,
@@ -115,10 +149,34 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
   }
 
   const [text, setText] = useState('OneImage')
-  const [layout, setLayout] = useState<WatermarkLayout>('tile')
-  const [opacity, setOpacity] = useState(25)
+  const [layout, setLayout] = useState<WatermarkLayout>('corner')
+  const [opacity, setOpacity] = useState(70)
+  const [fontSize, setFontSize] = useState(20)
+  const [angle, setAngle] = useState(0)
   const [color, setColor] = useState(WATERMARK_COLORS[0].value)
   const [eraseType, setEraseType] = useState<WatermarkEraseType>('blur')
+
+  const selectedWatermark = useMemo(() => {
+    if (watermarks.length === 0) return null
+    return watermarks.find((w) => w.id === selectedWatermarkId) ?? watermarks[watermarks.length - 1]
+  }, [watermarks, selectedWatermarkId])
+
+  const activeLayout: WatermarkLayout = selectedWatermark
+    ? selectedWatermark.watermarkStyle === 'tile'
+      ? 'tile'
+      : 'corner'
+    : layout
+  const activeText = selectedWatermark ? (selectedWatermark.text ?? '') : text
+  const activeColor = selectedWatermark ? (selectedWatermark.color || WATERMARK_COLORS[0].value) : color
+  const activeOpacityPct = selectedWatermark
+    ? Math.round((selectedWatermark.opacity ?? (activeLayout === 'tile' ? 0.18 : 0.75)) * 100)
+    : opacity
+  const activeFontSize = selectedWatermark
+    ? resolveWatermarkFontSize(selectedWatermark.fontSize, activeLayout === 'tile')
+    : fontSize
+  const activeAngle = selectedWatermark
+    ? resolveWatermarkAngle(selectedWatermark)
+    : angle
 
   const stageLabel = useMemo(() => {
     if (!isSmartErasing) return undefined
@@ -202,14 +260,58 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
       {/* Tab 1: 添加水印 */}
       {tab === 'add' && (
         <div className="flex flex-col gap-2.5 pt-0.5">
+          {watermarks.length > 0 && (
+            <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-2 py-1">
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="font-medium shrink-0">
+                  {activeLayout === 'tile' ? '画布拖动调整平铺偏移' : '画布可直接拖动定位'}
+                </span>
+                {watermarks.length > 1 && (
+                  <div className="flex items-center gap-1 ml-1 overflow-x-auto">
+                    {watermarks.map((w, idx) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onSelectWatermark?.(w.id)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono cursor-pointer transition-colors ${
+                          selectedWatermark?.id === w.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white/60 dark:bg-zinc-800/70 text-zinc-700 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <span className="shrink-0 opacity-75">共 {watermarks.length} 枚</span>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-14 shrink-0">水印文字</span>
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-12 shrink-0">文字</span>
             <input
               type="text"
-              value={text}
+              value={activeText}
               maxLength={40}
               placeholder="输入水印文字..."
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value
+                if (selectedWatermark && onUpdateWatermark) {
+                  onUpdateWatermark(selectedWatermark.id, { text: next }, { live: true })
+                } else {
+                  setText(next)
+                }
+              }}
+              onBlur={() => {
+                if (selectedWatermark) onCommitWatermark?.()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && selectedWatermark) {
+                  onCommitWatermark?.()
+                }
+              }}
               className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/80 text-zinc-900 dark:text-zinc-100 text-[11px] focus:outline-none focus:border-emerald-500"
             />
           </div>
@@ -218,11 +320,29 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
             <SegmentedControl
               size="sm"
               ariaLabel="水印排版"
-              value={layout}
-              onChange={(v) => setLayout(v as WatermarkLayout)}
+              value={activeLayout}
+              onChange={(v) => {
+                const nextLayout = v as WatermarkLayout
+                const isTileNext = nextLayout === 'tile'
+                if (selectedWatermark && onUpdateWatermark) {
+                  onUpdateWatermark(selectedWatermark.id, {
+                    watermarkStyle: nextLayout,
+                    watermarkAngle: isTileNext ? WATERMARK_TILE_DEFAULT_ANGLE : 0,
+                    watermarkPosition:
+                      selectedWatermark.watermarkPosition ??
+                      (isTileNext ? { x: 0.5, y: 0.5 } : { x: 0.86, y: 0.9 }),
+                    fontSize: resolveWatermarkFontSize(selectedWatermark.fontSize, isTileNext),
+                  })
+                } else {
+                  setLayout(nextLayout)
+                  setAngle(isTileNext ? WATERMARK_TILE_DEFAULT_ANGLE : 0)
+                  setOpacity(isTileNext ? 25 : 70)
+                  setFontSize(isTileNext ? 22 : 20)
+                }
+              }}
               options={[
-                { value: 'tile', label: '45° 平铺' },
-                { value: 'corner', label: '右下角落款' },
+                { value: 'corner', label: '自由单个' },
+                { value: 'tile', label: '斜向平铺' },
               ]}
             />
 
@@ -231,11 +351,17 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
                 <button
                   key={c.label}
                   type="button"
-                  onClick={() => setColor(c.value)}
+                  onClick={() => {
+                    if (selectedWatermark && onUpdateWatermark) {
+                      onUpdateWatermark(selectedWatermark.id, { color: c.value })
+                    } else {
+                      setColor(c.value)
+                    }
+                  }}
                   aria-label={c.label}
                   title={c.label}
-                  className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border transition-all ${
-                    color === c.value
+                  className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border transition-all cursor-pointer ${
+                    activeColor === c.value
                       ? 'border-emerald-500 scale-115 ring-2 ring-emerald-500/30'
                       : 'border-zinc-300 dark:border-zinc-700 hover:scale-105'
                   }`}
@@ -245,29 +371,161 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-14 shrink-0">透明度</span>
-            <input
-              type="range"
-              min={10}
-              max={80}
-              step={5}
-              aria-label="水印透明度"
-              value={opacity}
-              onChange={(e) => setOpacity(Number(e.target.value))}
-              className="flex-1"
-            />
-            <span className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 w-8 text-right">{opacity}%</span>
+          <div className="grid grid-cols-1 gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-12 shrink-0">字号</span>
+              <input
+                type="range"
+                min={WATERMARK_FONT_SIZE_MIN}
+                max={WATERMARK_FONT_SIZE_MAX}
+                step={2}
+                aria-label="水印字号"
+                value={activeFontSize}
+                onChange={(e) => {
+                  const next = Number(e.target.value)
+                  if (selectedWatermark && onUpdateWatermark) {
+                    onUpdateWatermark(selectedWatermark.id, { fontSize: next }, { live: true })
+                  } else {
+                    setFontSize(next)
+                  }
+                }}
+                onPointerUp={() => selectedWatermark && onCommitWatermark?.()}
+                onTouchEnd={() => selectedWatermark && onCommitWatermark?.()}
+                onKeyUp={() => selectedWatermark && onCommitWatermark?.()}
+                className="flex-1"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 w-9 text-right">
+                {activeFontSize}px
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-12 shrink-0">角度</span>
+              <input
+                type="range"
+                min={WATERMARK_ANGLE_MIN}
+                max={WATERMARK_ANGLE_MAX}
+                step={5}
+                aria-label="水印角度"
+                value={activeAngle}
+                onChange={(e) => {
+                  const next = Number(e.target.value)
+                  if (selectedWatermark && onUpdateWatermark) {
+                    onUpdateWatermark(selectedWatermark.id, { watermarkAngle: next }, { live: true })
+                  } else {
+                    setAngle(next)
+                  }
+                }}
+                onPointerUp={() => selectedWatermark && onCommitWatermark?.()}
+                onTouchEnd={() => selectedWatermark && onCommitWatermark?.()}
+                onKeyUp={() => selectedWatermark && onCommitWatermark?.()}
+                className="flex-1"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 w-9 text-right">
+                {activeAngle}°
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-12 shrink-0">透明度</span>
+              <input
+                type="range"
+                min={10}
+                max={90}
+                step={5}
+                aria-label="水印透明度"
+                value={activeOpacityPct}
+                onChange={(e) => {
+                  const next = Number(e.target.value)
+                  if (selectedWatermark && onUpdateWatermark) {
+                    onUpdateWatermark(
+                      selectedWatermark.id,
+                      { opacity: next / 100 },
+                      { live: true }
+                    )
+                  } else {
+                    setOpacity(next)
+                  }
+                }}
+                onPointerUp={() => selectedWatermark && onCommitWatermark?.()}
+                onTouchEnd={() => selectedWatermark && onCommitWatermark?.()}
+                onKeyUp={() => selectedWatermark && onCommitWatermark?.()}
+                className="flex-1"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 w-9 text-right">
+                {activeOpacityPct}%
+              </span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onAddWatermark({ text: text || 'OneImage', layout, opacity: opacity / 100, color })}
-            className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-[11px] transition-all shadow-sm shadow-emerald-500/20"
-          >
-            <UiIcon name="check" size={13} strokeWidth={2.5} />
-            <span>盖入当前画布（支持撤销/重做）</span>
-          </button>
+          {selectedWatermark && activeLayout === 'corner' && onUpdateWatermark && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-12 shrink-0">定位</span>
+              <div className="flex items-center gap-1.5 flex-1">
+                {WATERMARK_QUICK_ANCHORS.map((anchor) => (
+                  <button
+                    key={anchor.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateWatermark(selectedWatermark.id, { watermarkPosition: anchor.position })
+                    }
+                    className="flex-1 py-1 rounded-lg text-[11px] font-medium bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    {anchor.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {selectedWatermark ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onAddWatermark({
+                    text: activeText || 'OneImage',
+                    layout: activeLayout,
+                    opacity: activeOpacityPct / 100,
+                    color: activeColor,
+                    fontSize: activeFontSize,
+                    angle: activeAngle,
+                  })
+                }
+                className="flex items-center justify-center gap-1.5 flex-1 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-[11px] transition-all shadow-sm shadow-emerald-500/20 cursor-pointer"
+              >
+                <UiIcon name="check" size={13} strokeWidth={2.5} />
+                <span>再添一枚</span>
+              </button>
+              {onDeleteWatermark && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteWatermark(selectedWatermark.id)}
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold text-[11px] border border-rose-500/20 transition-all cursor-pointer"
+                >
+                  删除当前
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                onAddWatermark({
+                  text: text || 'OneImage',
+                  layout,
+                  opacity: opacity / 100,
+                  color,
+                  fontSize,
+                  angle,
+                })
+              }
+              className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-[11px] transition-all shadow-sm shadow-emerald-500/20 cursor-pointer"
+            >
+              <UiIcon name="check" size={13} strokeWidth={2.5} />
+              <span>盖入当前画布（支持撤销/重做）</span>
+            </button>
+          )}
         </div>
       )}
 

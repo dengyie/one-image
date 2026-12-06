@@ -1,6 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
-import type { EditorState, Rect, AnnotationLayer } from '../../domain/editor-state'
+import type { EditorState, Rect, AnnotationLayer, Point } from '../../domain/editor-state'
 import { createEditorState, clampCrop, rotatedDimensions, isStrokePointRedundant } from '../../domain/editor-state'
+import {
+  WATERMARK_FONT_FAMILY,
+  computeSingleWatermarkPlacement,
+  computeTileWatermarkPlacement,
+  snapWatermarkPosition,
+} from '../../domain/watermark-layout'
 import { renderEditor, schedulePreview, planRenderDimensions, PREVIEW_MAX_EDGE, type CanvasFactory, type DecodedSource, type RenderCanvas } from '../../application/editor-renderer'
 import { createBrowserCanvasFactory } from '../../infrastructure/editor-canvas'
 import { mapPointerToSource, mapSourceRectToViewport, createCropGesture, updateCropGesture, computeCursorAnchoredPan, clampZoom, isNearActualSize, type CropHandle, type CropGesture } from '../image-editor-model'
@@ -72,6 +78,14 @@ interface CanvasViewportProps {
   switchHint?: CanvasSwitchHint | null
   /** Renders a non-blocking emerald scan sweep while smart-erase runs. */
   isSmartErasing?: boolean
+  /** Enables interactive canvas drag/select/delete handles for watermark layers. */
+  watermarkDragEnabled?: boolean
+  /** Currently selected watermark layer id for highlight & sub-toolbar sync. */
+  selectedWatermarkId?: string | null
+  onSelectWatermark?: (id: string) => void
+  /** Live watermark move callback (backed by session liveEdit). */
+  onMoveWatermark?: (id: string, position: Point) => void
+  onDeleteWatermark?: (id: string) => void
 }
 
 /** Direction the viewport should animate toward for the next document. */
@@ -113,6 +127,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   docKey = null,
   switchHint = null,
   isSmartErasing = false,
+  watermarkDragEnabled = false,
+  selectedWatermarkId = null,
+  onSelectWatermark,
+  onMoveWatermark,
+  onDeleteWatermark,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -141,12 +160,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   useEscapeHandler(Boolean(activeTextInput), () => setActiveTextInput(null))
 
-  // Active crop gesture
+  // Active crop & watermark drag gestures
   const cropGestureRef = useRef<CropGesture | null>(null)
+  const watermarkGestureRef = useRef<{
+    id: string
+    grabOffsetNormX: number
+    grabOffsetNormY: number
+  } | null>(null)
+  const [watermarkSnapGuides, setWatermarkSnapGuides] = useState<{ x: boolean; y: boolean }>({
+    x: false,
+    y: false,
+  })
+  const textMeasureCtxRef = useRef<CanvasRenderingContext2D | null>(null)
   // Keep the parent's gesture mirror in sync at every lifecycle boundary.
   const syncGestureActive = () => {
     const ref = gestureActiveRef
-    if (ref) ref.current = Boolean(isPanningRef.current || cropGestureRef.current || currentStrokeRef.current)
+    if (ref) {
+      ref.current = Boolean(
+        isPanningRef.current ||
+          cropGestureRef.current ||
+          watermarkGestureRef.current ||
+          currentStrokeRef.current
+      )
+    }
   }
 
   // Panning drag state
@@ -599,8 +635,30 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // (or capture was lost). Ending the gesture here keeps a drag from sticking
     // to the cursor for the rest of the session.
     if (e.buttons === 0) {
-      if (isPanningRef.current || cropGestureRef.current || currentStrokeRef.current) {
+      if (
+        isPanningRef.current ||
+        cropGestureRef.current ||
+        watermarkGestureRef.current ||
+        currentStrokeRef.current
+      ) {
         handlePointerUp(e)
+      }
+      return
+    }
+
+    if (watermarkGestureRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        const g = watermarkGestureRef.current
+        const rawX = (e.clientX - rect.left) / rect.width - g.grabOffsetNormX
+        const rawY = (e.clientY - rect.top) / rect.height - g.grabOffsetNormY
+        const snapped = snapWatermarkPosition({ x: rawX, y: rawY })
+        setWatermarkSnapGuides((prev) =>
+          prev.x === snapped.snappedX && prev.y === snapped.snappedY
+            ? prev
+            : { x: snapped.snappedX, y: snapped.snappedY }
+        )
+        onMoveWatermark?.(g.id, snapped.position)
       }
       return
     }
@@ -684,6 +742,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (containerRef.current) {
         containerRef.current.style.cursor = isSpaceDownRef.current ? 'grab' : ''
       }
+    }
+
+    if (watermarkGestureRef.current) {
+      watermarkGestureRef.current = null
+      setWatermarkSnapGuides({ x: false, y: false })
+      syncGestureActive()
+      onCommitDraft()
+      return
     }
 
     if (cropGestureRef.current) {
@@ -841,6 +907,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         containerRef.current.style.cursor = isSpaceDownRef.current ? 'grab' : ''
       }
     }
+    if (watermarkGestureRef.current) {
+      watermarkGestureRef.current = null
+      setWatermarkSnapGuides({ x: false, y: false })
+      syncGestureActive()
+      onCancelDraft()
+      return
+    }
     if (cropGestureRef.current) {
       cropGestureRef.current = null
       syncGestureActive()
@@ -876,6 +949,41 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       { x: 0, y: 0, width: source.width, height: source.height },
       state.aspectRatio,
     )
+    syncGestureActive()
+  }
+
+  const measureWatermarkWidth = useCallback((text: string, fontSize: number) => {
+    if (typeof document === 'undefined') return fontSize * text.length * 0.6
+    if (!textMeasureCtxRef.current) {
+      textMeasureCtxRef.current = document.createElement('canvas').getContext('2d')
+    }
+    const ctx = textMeasureCtxRef.current
+    if (!ctx) return fontSize * text.length * 0.6
+    ctx.font = `600 ${fontSize}px ${WATERMARK_FONT_FAMILY}`
+    return ctx.measureText(text).width
+  }, [])
+
+  const handleWatermarkPointerDown = (
+    layer: AnnotationLayer,
+    anchor: Point,
+    e: React.PointerEvent
+  ) => {
+    if (e.button !== 0 || isSpaceDownRef.current || !source || !canvasRef.current) return
+    e.stopPropagation()
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+    onSelectWatermark?.(layer.id)
+    const rect = canvasRef.current.getBoundingClientRect()
+    const normX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : anchor.x
+    const normY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : anchor.y
+    watermarkGestureRef.current = {
+      id: layer.id,
+      grabOffsetNormX: normX - anchor.x,
+      grabOffsetNormY: normY - anchor.y,
+    }
     syncGestureActive()
   }
 
@@ -1229,6 +1337,163 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                     style={{ transform: anchorTransform }}
                     className={`absolute w-4 h-4 bg-emerald-500 dark:bg-emerald-400 rounded-full border-2 border-white dark:border-zinc-950 pointer-events-auto shadow-md before:content-[''] before:absolute before:-inset-2.5 ${posClass}`}
                   />
+                )
+              })}
+            </div>
+          )
+        })()}
+
+        {/* Interactive Watermark Drag Overlays */}
+        {watermarkDragEnabled && !isComparingOriginal && !isSmartErasing && canvasWidth > 0 && canvasHeight > 0 && (() => {
+          const watermarkLayers = (state.annotations ?? []).filter((layer) => layer.type === 'watermark')
+          if (watermarkLayers.length === 0) return null
+          const invZoom = 1 / Math.max(0.35, zoomScale)
+          const strokePx = Math.max(1, invZoom)
+
+          return (
+            <div
+              className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
+              data-watermark-overlay="true"
+            >
+              {watermarkSnapGuides.x && (
+                <div
+                  aria-hidden="true"
+                  data-snap-guide="x"
+                  className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 bg-emerald-400/80 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                  style={{ width: `${Math.max(1, 1.5 * invZoom)}px` }}
+                />
+              )}
+              {watermarkSnapGuides.y && (
+                <div
+                  aria-hidden="true"
+                  data-snap-guide="y"
+                  className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 bg-emerald-400/80 shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                  style={{ height: `${Math.max(1, 1.5 * invZoom)}px` }}
+                />
+              )}
+
+              {watermarkLayers.map((layer) => {
+                const isSelected = selectedWatermarkId === layer.id
+                const isTile = layer.watermarkStyle === 'tile'
+
+                if (isTile) {
+                  const tile = computeTileWatermarkPlacement({
+                    layer,
+                    width: canvasWidth,
+                    height: canvasHeight,
+                    scale: overlayScale,
+                    measureWidth: (t) => measureWatermarkWidth(t, Math.max(12, Math.round((layer.fontSize ?? 22) * overlayScale))),
+                  })
+                  return (
+                    <div
+                      key={layer.id}
+                      data-watermark-handle={layer.id}
+                      data-watermark-style="tile"
+                      data-selected={isSelected ? 'true' : 'false'}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`拖动平铺水印「${tile.text}」位置偏移`}
+                      onPointerDown={(e) => handleWatermarkPointerDown(layer, tile.normalizedGrip, e)}
+                      onPointerMove={handlePointerMove}
+                      onPointerUp={handlePointerUp}
+                      onPointerCancel={handlePointerCancel}
+                      style={{
+                        left: `${tile.gripCenter.x}px`,
+                        top: `${tile.gripCenter.y}px`,
+                        transform: `translate(-50%, -50%) scale(${invZoom})`,
+                      }}
+                      className={`pointer-events-auto absolute flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-grab active:cursor-grabbing select-none shadow-lg backdrop-blur-md transition-colors ${
+                        isSelected
+                          ? 'bg-emerald-600/90 text-white ring-2 ring-emerald-300/70'
+                          : 'bg-zinc-900/75 text-zinc-100 border border-white/25 hover:bg-zinc-900/90'
+                      }`}
+                    >
+                      <span aria-hidden="true" className="text-[10px] opacity-85">✥</span>
+                      <span className="whitespace-nowrap">拖动平铺偏移</span>
+                      {onDeleteWatermark && (
+                        <button
+                          type="button"
+                          data-watermark-delete={layer.id}
+                          aria-label="删除水印"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onDeleteWatermark(layer.id)
+                          }}
+                          className="ml-0.5 w-4 h-4 rounded-full bg-black/25 hover:bg-rose-500 text-white flex items-center justify-center text-[11px] leading-none cursor-pointer transition-colors"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  )
+                }
+
+                const placement = computeSingleWatermarkPlacement({
+                  layer,
+                  width: canvasWidth,
+                  height: canvasHeight,
+                  scale: overlayScale,
+                  measureWidth: (t) =>
+                    measureWatermarkWidth(
+                      t,
+                      Math.max(12, Math.round((layer.fontSize ?? 16) * overlayScale))
+                    ),
+                })
+                const padX = Math.max(8, 10 * invZoom)
+                const padY = Math.max(5, 6 * invZoom)
+                const boxW = placement.textWidth + padX * 2
+                const boxH = placement.textHeight + padY * 2
+
+                return (
+                  <div
+                    key={layer.id}
+                    data-watermark-handle={layer.id}
+                    data-watermark-style="corner"
+                    data-selected={isSelected ? 'true' : 'false'}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`拖动水印「${placement.text}」位置`}
+                    onPointerDown={(e) =>
+                      handleWatermarkPointerDown(layer, placement.normalizedCenter, e)
+                    }
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerCancel}
+                    style={{
+                      left: `${placement.centerX}px`,
+                      top: `${placement.centerY}px`,
+                      width: `${boxW}px`,
+                      height: `${boxH}px`,
+                      transform: `translate(-50%, -50%) rotate(${placement.angleDeg}deg)`,
+                      borderWidth: `${strokePx}px`,
+                    }}
+                    className={`pointer-events-auto absolute rounded-md border border-dashed cursor-move select-none transition-colors ${
+                      isSelected
+                        ? 'border-emerald-400 bg-emerald-500/10 shadow-[0_0_0_1px_rgba(16,185,129,0.35)]'
+                        : 'border-white/70 bg-black/10 hover:border-emerald-300'
+                    }`}
+                  >
+                    {isSelected && onDeleteWatermark && (
+                      <button
+                        type="button"
+                        data-watermark-delete={layer.id}
+                        aria-label="删除水印"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onDeleteWatermark(layer.id)
+                        }}
+                        style={{
+                          transform: `translate(45%, -45%) scale(${invZoom})`,
+                          transformOrigin: 'top right',
+                        }}
+                        className="absolute top-0 right-0 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-400 text-white shadow-md border border-white flex items-center justify-center text-xs leading-none cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 )
               })}
             </div>

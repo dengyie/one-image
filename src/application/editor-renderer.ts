@@ -1,4 +1,10 @@
 import { rotatedDimensions, type Adjustments, type AnnotationLayer, type EditorState, type LocalAdjustment, type Rect } from '../domain/editor-state'
+import {
+  WATERMARK_FONT_FAMILY,
+  computeSingleWatermarkPlacement,
+  computeTileWatermarkPlacement,
+  resolveWatermarkFontSize,
+} from '../domain/watermark-layout'
 import { PREVIEW_MAX_EDGE, resolveRenderDimensions } from './render-dimensions'
 
 export { PREVIEW_MAX_EDGE, resolveRenderDimensions }
@@ -686,28 +692,35 @@ function drawAnnotations(
       } else if (layer.type === 'watermark') {
         const text = layer.text || 'OneImage'
         const isTile = layer.watermarkStyle === 'tile'
-        const fontSize = Math.max(12, Math.round((layer.fontSize || (isTile ? 22 : 16)) * scale))
+        const fontSize = Math.max(12, Math.round(resolveWatermarkFontSize(layer.fontSize, isTile) * scale))
+        const font = `600 ${fontSize}px ${WATERMARK_FONT_FAMILY}`
+        const color = layer.color || '#ffffff'
 
         context.save?.()
-        context.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
-        context.fillStyle = layer.color || '#ffffff'
+        context.font = font
+        context.fillStyle = color
         context.globalAlpha = layer.opacity ?? (isTile ? 0.18 : 0.75)
 
+        const measureWidth = (value: string) =>
+          context.measureText ? context.measureText(value).width : fontSize * value.length * 0.6
+
         if (isTile) {
-          const textMetrics = context.measureText ? context.measureText(text) : { width: fontSize * text.length * 0.6 }
-          const stepX = Math.max(140, Math.round(textMetrics.width + 80 * scale))
-          const stepY = Math.max(90, Math.round(fontSize * 4.5))
-          const font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
-          const color = layer.color || '#ffffff'
+          const tile = computeTileWatermarkPlacement({
+            layer,
+            width: outputWidth,
+            height: outputHeight,
+            scale,
+            measureWidth,
+          })
+          const { stepX, stepY, diag } = tile
 
           context.translate?.(outputWidth / 2, outputHeight / 2)
-          context.rotate?.((-30 * Math.PI) / 180)
-          const diag = Math.sqrt(outputWidth * outputWidth + outputHeight * outputHeight)
+          context.rotate?.((tile.angleDeg * Math.PI) / 180)
 
           // The grid is hundreds of fillText calls per frame; stamp the text
           // once per (text, size, color) into a stepX x stepY cell and paint
-          // the rotated area with a pattern instead. Visual phase shifts by
-          // textH within one step — a decorative overlay, imperceptible.
+          // the rotated area with a pattern instead, shifting pattern phase
+          // smoothly when the user drags the watermark offset.
           const stampKey = `${text}|${fontSize}|${color}|${stepX}x${stepY}`
           let stamp = tileStampCache.get(stampKey)
           if (!stamp) {
@@ -738,23 +751,35 @@ function drawAnnotations(
           const pattern = stamp && context.createPattern ? context.createPattern(stamp as unknown as CanvasImageSource, 'repeat') : null
           if (pattern) {
             context.fillStyle = pattern
-            context.fillRect?.(-diag / 2, -diag / 2, diag, diag)
+            context.translate?.(tile.phaseX, tile.phaseY)
+            context.fillRect?.(-diag / 2 - stepX, -diag / 2 - stepY, diag + stepX * 2, diag + stepY * 2)
           } else {
-            for (let y = -diag / 2; y <= diag / 2; y += stepY) {
-              for (let x = -diag / 2; x <= diag / 2; x += stepX) {
+            for (let y = -diag / 2 - stepY + tile.phaseY; y <= diag / 2 + stepY; y += stepY) {
+              for (let x = -diag / 2 - stepX + tile.phaseX; x <= diag / 2 + stepX; x += stepX) {
                 context.fillText?.(text, x, y)
               }
             }
           }
         } else {
-          const textMetrics = context.measureText ? context.measureText(text) : { width: fontSize * text.length * 0.6 }
-          const pad = Math.max(12, Math.round(16 * scale))
-          const x = outputWidth - textMetrics.width - pad
-          const y = outputHeight - pad
+          const placement = computeSingleWatermarkPlacement({
+            layer,
+            width: outputWidth,
+            height: outputHeight,
+            scale,
+            measureWidth,
+          })
           context.shadowColor = 'rgba(0, 0, 0, 0.75)'
           context.shadowBlur = Math.max(2, 4 * scale)
-          context.textBaseline = 'bottom'
-          context.fillText?.(text, x, y)
+          if (placement.angleDeg === 0) {
+            context.textBaseline = 'bottom'
+            context.fillText?.(text, placement.left, placement.baselineY)
+          } else {
+            context.translate?.(placement.centerX, placement.centerY)
+            context.rotate?.((placement.angleDeg * Math.PI) / 180)
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            context.fillText?.(text, 0, 0)
+          }
         }
         context.restore?.()
       }

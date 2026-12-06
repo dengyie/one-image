@@ -10,7 +10,7 @@ import { CompressSubToolbar } from './SubToolbars/CompressSubToolbar'
 import { WatermarkSubToolbar, type WatermarkLayout, type WatermarkEraseType, type WatermarkTab } from './SubToolbars/WatermarkSubToolbar'
 import type { SmartEraseStage } from '../../infrastructure/inpaint/smart-erase'
 import type { SmartEraseMode } from '../../infrastructure/inpaint/auto-route'
-import type { Adjustments, TextBgStyle } from '../../domain/editor-state'
+import type { Adjustments, AnnotationLayer, TextBgStyle } from '../../domain/editor-state'
 import type { ProvenanceRouteResponse } from '../../infrastructure/provenance-client'
 
 export type ActiveTool = 'none' | 'crop' | 'markup' | 'mosaic' | 'text' | 'adjust' | 'watermark' | 'compress'
@@ -61,7 +61,24 @@ export interface AdjustToolContext {
 }
 
 export interface WatermarkToolContext {
-  onAddWatermark: (options: { text: string; layout: WatermarkLayout; opacity: number; color: string }) => void
+  onAddWatermark: (options: {
+    text: string
+    layout: WatermarkLayout
+    opacity: number
+    color: string
+    fontSize?: number
+    angle?: number
+  }) => void
+  watermarks?: AnnotationLayer[]
+  selectedWatermarkId?: string | null
+  onSelectWatermark?: (id: string) => void
+  onUpdateWatermark?: (
+    id: string,
+    patch: Partial<AnnotationLayer>,
+    options?: { live?: boolean }
+  ) => void
+  onCommitWatermark?: () => void
+  onDeleteWatermark?: (id: string) => void
   onAddEraseRegion: () => void
   onCheckProvenance: (target: 'current' | 'original') => void
   onStripMetadata?: () => void
@@ -195,6 +212,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         {activeTool === 'watermark' && (
           <WatermarkSubToolbar
             onAddWatermark={watermark.onAddWatermark}
+            watermarks={watermark.watermarks}
+            selectedWatermarkId={watermark.selectedWatermarkId}
+            onSelectWatermark={watermark.onSelectWatermark}
+            onUpdateWatermark={watermark.onUpdateWatermark}
+            onCommitWatermark={watermark.onCommitWatermark}
+            onDeleteWatermark={watermark.onDeleteWatermark}
             onAddEraseRegion={watermark.onAddEraseRegion}
             onCheckProvenance={watermark.onCheckProvenance}
             onStripMetadata={watermark.onStripMetadata}

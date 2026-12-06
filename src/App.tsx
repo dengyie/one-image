@@ -9,6 +9,7 @@ import {
   type EditorState,
   type Adjustments,
   type AnnotationLayer,
+  type Point,
   type Rect,
   type TextBgStyle,
   DEFAULT_ADJUSTMENTS,
@@ -18,6 +19,10 @@ import {
   normalizeAspectRatio,
   rotateEditorState,
 } from './domain/editor-state'
+import {
+  WATERMARK_TILE_DEFAULT_ANGLE,
+  resolveWatermarkFontSize,
+} from './domain/watermark-layout'
 import {
   EMPTY_SESSION,
   addAnnotationLayer,
@@ -232,6 +237,7 @@ export function App() {
   // Which sub-tab the watermark tool shows. Painting a mask is only meaningful
   // on the 'erase' tab; on 'add' the same gesture must not mint erase regions.
   const [watermarkTab, setWatermarkTab] = useState<WatermarkTab>('add')
+  const [selectedWatermarkId, setSelectedWatermarkId] = useState<string | null>(null)
   const [textStyle, setTextStyle] = useState<TextBgStyle>('translucent')
   const [textColor, setTextColor] = useState('#ffffff')
   const [textSize, setTextSize] = useState(28)
@@ -428,6 +434,17 @@ export function App() {
   // Visible editor state: live gesture output wins over the committed snapshot.
   const currentState = sessionState(session)
   const hasEraseAiRegions = Boolean(currentState?.annotations?.some((layer) => layer.type === 'erase-ai'))
+  const watermarkLayers = useMemo(
+    () => currentState?.annotations?.filter((layer) => layer.type === 'watermark') ?? [],
+    [currentState?.annotations]
+  )
+  const effectiveSelectedWatermarkId = useMemo(() => {
+    if (watermarkLayers.length === 0) return null
+    if (selectedWatermarkId && watermarkLayers.some((w) => w.id === selectedWatermarkId)) {
+      return selectedWatermarkId
+    }
+    return watermarkLayers[watermarkLayers.length - 1].id
+  }, [watermarkLayers, selectedWatermarkId])
 
   // The crop pills derive their selection from the editor state, so undo and
   // history restore move the highlight with the crop instead of leaving a
@@ -492,6 +509,7 @@ export function App() {
 
   const resetDocumentUi = useCallback((decoded: DecodedSource) => {
     setActiveTool('none')
+    setSelectedWatermarkId(null)
     setProvenanceResult(null)
     setProvenanceResultDetail(null)
     setProvenanceError(null)
@@ -849,8 +867,16 @@ export function App() {
 
   // Watermark Actions
   const handleAddWatermark = useCallback(
-    (options: { text: string; layout: WatermarkLayout; opacity: number; color: string }) => {
+    (options: {
+      text: string
+      layout: WatermarkLayout
+      opacity: number
+      color: string
+      fontSize?: number
+      angle?: number
+    }) => {
       if (!sessionState(sessionRef.current)) return
+      const isTile = options.layout === 'tile'
       const newLayer: AnnotationLayer = {
         id: `watermark_${Date.now()}`,
         type: 'watermark',
@@ -859,11 +885,57 @@ export function App() {
         opacity: options.opacity,
         color: options.color,
         strokeWidth: 0,
+        fontSize: resolveWatermarkFontSize(options.fontSize, isTile),
+        watermarkPosition: isTile ? { x: 0.5, y: 0.5 } : { x: 0.86, y: 0.9 },
+        watermarkAngle: options.angle ?? (isTile ? WATERMARK_TILE_DEFAULT_ANGLE : 0),
       }
       addAnnotation(newLayer)
-      showToast(options.layout === 'tile' ? '已添加平铺全图防盗水印' : '已添加右下角署名水印', 'success')
+      setSelectedWatermarkId(newLayer.id)
+      showToast(
+        isTile ? '已添加平铺水印，可在画布拖动偏移' : '已添加自由水印，可在画布直接拖动定位',
+        'success'
+      )
     },
     [addAnnotation, showToast]
+  )
+
+  const handleUpdateWatermark = useCallback(
+    (id: string, patch: Partial<AnnotationLayer>, options?: { live?: boolean }) => {
+      const mutate = options?.live ? editVisibleState : commitEdit
+      mutate((prev) => ({
+        ...prev,
+        annotations: (prev.annotations ?? []).map((layer) =>
+          layer.id === id && layer.type === 'watermark' ? { ...layer, ...patch } : layer
+        ),
+      }))
+    },
+    [commitEdit, editVisibleState]
+  )
+
+  const handleMoveWatermark = useCallback(
+    (id: string, position: Point) => {
+      editVisibleState((prev) => ({
+        ...prev,
+        annotations: (prev.annotations ?? []).map((layer) =>
+          layer.id === id && layer.type === 'watermark'
+            ? { ...layer, watermarkPosition: position }
+            : layer
+        ),
+      }))
+    },
+    [editVisibleState]
+  )
+
+  const handleDeleteWatermark = useCallback(
+    (id: string) => {
+      commitEdit((prev) => ({
+        ...prev,
+        annotations: (prev.annotations ?? []).filter((layer) => layer.id !== id),
+      }))
+      setSelectedWatermarkId((prev) => (prev === id ? null : prev))
+      showToast('已删除当前水印', 'info')
+    },
+    [commitEdit, showToast]
   )
 
   // Every erase mode shares one mask representation: an `erase-ai` layer that
@@ -2022,6 +2094,11 @@ export function App() {
               eraseMaskShape={eraseMaskShape}
               eraseBrushSize={eraseBrushSize}
               eraseDrawingEnabled={activeTool === 'watermark' && watermarkTab === 'erase'}
+              watermarkDragEnabled={activeTool === 'watermark' && watermarkTab === 'add'}
+              selectedWatermarkId={effectiveSelectedWatermarkId}
+              onSelectWatermark={setSelectedWatermarkId}
+              onMoveWatermark={handleMoveWatermark}
+              onDeleteWatermark={handleDeleteWatermark}
               isSmartErasing={isSmartErasing}
             />
           </main>
@@ -2072,6 +2149,12 @@ export function App() {
             }}
             watermark={{
               onAddWatermark: handleAddWatermark,
+              watermarks: watermarkLayers,
+              selectedWatermarkId: effectiveSelectedWatermarkId,
+              onSelectWatermark: setSelectedWatermarkId,
+              onUpdateWatermark: handleUpdateWatermark,
+              onCommitWatermark: handleCommitDraft,
+              onDeleteWatermark: handleDeleteWatermark,
               onAddEraseRegion: handleAddEraseRegion,
               onCheckProvenance: handleCheckProvenanceTarget,
               onStripMetadata: () => void handleStripMetadata(),

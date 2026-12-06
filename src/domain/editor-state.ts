@@ -28,6 +28,8 @@ export interface AnnotationLayer {
   mosaicType?: 'pixel' | 'blur'  // for mosaic tool
   mosaicBlockSize?: number       // 8, 16, 24
   watermarkStyle?: WatermarkStyle // 'tile' | 'corner'
+  watermarkPosition?: Point      // normalized 0..1 anchor (center for corner, phase offset for tile)
+  watermarkAngle?: number        // rotation angle in degrees (-60..60 for corner)
 }
 
 export interface Adjustments {
