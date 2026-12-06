@@ -1,8 +1,9 @@
 // Source: awesome-ui llms.txt #263
-import React from "react";
+import React, { useRef } from "react";
 import { UiIcon, type UiIconName } from "./UiIcon";
 import { useEscapeHandler } from "../../application/escape-stack";
 import { usePresence } from "../../application/use-presence";
+import { useDialogFocus } from "../../application/use-dialog-focus";
 
 export interface ActionSheetAction {
   id: string;
@@ -50,9 +51,11 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
   onCancel,
   className = "",
 }) => {
+  const sheetRef = useRef<HTMLDivElement>(null);
   const { mounted, exiting } = usePresence(open, 140);
 
   useEscapeHandler(open, () => onCancel?.());
+  useDialogFocus(open, sheetRef);
 
   if (!mounted) return null;
 
@@ -66,6 +69,8 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
       onClick={() => open && onCancel?.()}
     >
       <div
+        ref={sheetRef}
+        tabIndex={-1}
         className={`${exiting ? "oi-slide-down" : "oi-slide-up"} flex w-full max-w-md max-h-[85vh] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900`}
         onClick={(event) => event.stopPropagation()}
       >
@@ -78,7 +83,7 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
         {(meta || title || description) && (
           <div className="shrink-0 border-b border-zinc-100 px-4 pb-3 pt-2 dark:border-zinc-800">
             {meta && (
-              <p data-sheet-meta className="text-[11px] text-zinc-400 dark:text-zinc-500">
+              <p data-sheet-meta className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {meta}
               </p>
             )}
@@ -114,7 +119,7 @@ export const ActionSheet: React.FC<ActionSheetProps> = ({
                   <span className="min-w-0">
                     <span className="block font-medium">{action.label}</span>
                     {action.hint && (
-                      <span className="mt-0.5 block text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+                      <span className="mt-0.5 block text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
                         {action.hint}
                       </span>
                     )}

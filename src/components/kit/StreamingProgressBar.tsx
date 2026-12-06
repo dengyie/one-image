@@ -27,7 +27,7 @@ export const StreamingProgressBar: React.FC<StreamingProgressBarProps> = ({
   return (
     <div className={`w-full ${className}`}>
       {(label || !indeterminate) && (
-        <div className="flex items-center justify-between mb-1 text-[11px] font-mono text-zinc-400">
+        <div className="flex items-center justify-between mb-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
           <span className="truncate">{label}</span>
           {!indeterminate && <span className="tabular-nums shrink-0">{Math.round(clamped)}%</span>}
         </div>

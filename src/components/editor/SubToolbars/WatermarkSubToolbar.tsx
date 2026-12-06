@@ -234,7 +234,7 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
                   onClick={() => setColor(c.value)}
                   aria-label={c.label}
                   title={c.label}
-                  className={`w-4 h-4 rounded-full border transition-all ${
+                  className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border transition-all ${
                     color === c.value
                       ? 'border-emerald-500 scale-115 ring-2 ring-emerald-500/30'
                       : 'border-zinc-300 dark:border-zinc-700 hover:scale-105'
@@ -274,18 +274,20 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
       {/* Tab 2: 消除水印 */}
       {tab === 'erase' && (
         <div className="flex flex-col gap-2.5 pt-0.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] text-zinc-600 dark:text-zinc-400 w-14 shrink-0">消除方式</span>
-            <SegmentedControl
-              size="sm"
-              ariaLabel="消除方式"
-              value={eraseType}
-              onChange={(v) => setEraseType(v as WatermarkEraseType)}
-              options={(Object.keys(ERASE_TYPE_LABELS) as WatermarkEraseType[]).map((type) => ({
-                value: type,
-                label: ERASE_TYPE_LABELS[type],
-              }))}
-            />
+            <div className="max-w-full overflow-x-auto">
+              <SegmentedControl
+                size="sm"
+                ariaLabel="消除方式"
+                value={eraseType}
+                onChange={(v) => setEraseType(v as WatermarkEraseType)}
+                options={(Object.keys(ERASE_TYPE_LABELS) as WatermarkEraseType[]).map((type) => ({
+                  value: type,
+                  label: ERASE_TYPE_LABELS[type],
+                }))}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">

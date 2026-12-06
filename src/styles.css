@@ -61,7 +61,7 @@
 }
 
 html.oi-theme-transition,
-html.oi-theme-transition *,
+html.oi-theme-transition *:not([data-theme-pill]):not([data-segment-thumb]):not([data-palette-pill]):not([data-canvas-stage]),
 html.oi-theme-transition *::before,
 html.oi-theme-transition *::after {
   transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, fill 220ms ease, stroke 220ms ease, box-shadow 220ms ease !important;
@@ -338,6 +338,17 @@ input[type="range"]::-moz-range-thumb {
     transparent 80%
   );
   animation: generation-shimmer-sweep 2.4s ease-in-out infinite;
+}
+
+:root:not(.dark) .generation-shimmer {
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(16, 185, 129, 0.16) 40%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(16, 185, 129, 0.16) 60%,
+    transparent 80%
+  );
 }
 
 @keyframes generation-sparkle-breathe {

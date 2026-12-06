@@ -56,8 +56,11 @@ export const SearchInput: React.FC<SearchInputProps> = ({
         placeholder={placeholder}
         onChange={(event) => update(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") onSearch?.(current);
           if (event.key === "Escape" && current) {
+            event.preventDefault();
+            event.stopPropagation();
             update("");
             onClear?.();
           }

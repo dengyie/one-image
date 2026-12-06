@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertSafeImageUrl, ImagegenUpstreamError, isPrivateHost } from '../server/imagegen-providers'
+import { assertResolvedHostPublic, assertSafeImageUrl, ImagegenUpstreamError, isPrivateHost } from '../server/imagegen-providers'
 import type { ImagegenProviderConfig } from '../server/imagegen-config'
 
 // The download URL arrives from the upstream body, so these helpers are the
@@ -109,5 +109,21 @@ describe('assertSafeImageUrl', () => {
   it('splits scheme check from host check: private https target is rejected even off-host', () => {
     // https alone is not enough — the host must also be public
     expect(() => assertSafeImageUrl('https://10.0.0.5/img.png', provider, kind)).toThrow(/内网/)
+    expect(isPrivateHost('fe81::1')).toBe(true)
+    expect(isPrivateHost('64:ff9b::127.0.0.1')).toBe(true)
+  })
+
+  it('blocks DNS-resolved loopback/private targets while allowing configured provider hosts', async () => {
+    await expect(
+      assertResolvedHostPublic(new URL('https://127.0.0.1.nip.io/img.png'), provider, kind, async () => [
+        { address: '127.0.0.1' },
+      ]),
+    ).rejects.toThrow(/解析到了内网\/回环地址/)
+
+    await expect(
+      assertResolvedHostPublic(new URL('https://cdn.example.com/img.png'), provider, kind, async () => [
+        { address: '93.184.216.34' },
+      ]),
+    ).resolves.toBeUndefined()
   })
 })

@@ -63,7 +63,7 @@ function stripJpeg(bytes: Uint8Array, mime: string): MetadataStripResult {
     if (length < 2 || offset + length > bytes.length) throw new Error('JPEG 段长度无效')
     const segment = bytes.subarray(offset - 2, offset + length)
     const payload = bytes.subarray(offset + 2, offset + length)
-    const kind = jpegMetadataKind(marker, payload)
+    const kind = jpegMetadataKind(marker, payload, removed.has('C2PA'))
     if (kind) {
       if (kind === 'EXIF') assertExifOrientationSafe(payload.subarray(6))
       removed.add(kind)
@@ -168,10 +168,13 @@ function result(chunks: Uint8Array[], removed: Set<string>, mime: string): Metad
   return { blob: new Blob([toBlobPart(joinChunks(chunks))], { type: mime }), removed: [...removed], changed: removed.size > 0 }
 }
 
-function jpegMetadataKind(marker: number, payload: Uint8Array): string | null {
+function jpegMetadataKind(marker: number, payload: Uint8Array, strippedC2pa = false): string | null {
   if (marker === 0xe1 && startsWithAscii(payload, 'Exif\0\0')) return 'EXIF'
   if (marker === 0xe1 && startsWithAscii(payload, 'http://ns.adobe.com/xap/1.0/')) return 'XMP'
-  if (marker === 0xeb && startsWithAscii(payload, 'JP') && containsAscii(payload, 'jumb')) return 'C2PA'
+  if (marker === 0xeb) {
+    if (startsWithAscii(payload, 'JP') && (containsAscii(payload, 'jumb') || strippedC2pa)) return 'C2PA'
+    if (startsWithAscii(payload, '\x00JP')) return 'C2PA'
+  }
   return null
 }
 

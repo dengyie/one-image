@@ -1,3 +1,5 @@
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { Agent } from 'undici'
 import type { ImagegenProviderConfig, ImagegenModelSpec } from './imagegen-config'
 import { sniffBase64Image } from './image-meta'
@@ -140,11 +142,14 @@ function isPrivateV4Octets(a: number, b: number): boolean {
 
 function isPrivateV6(host: string): boolean {
   if (host === '::' || host === '::1') return true
-  if (host.startsWith('fe80:')) return true
+  if (/^fe[89ab][0-9a-f]?:/.test(host)) return true
   if (host.startsWith('fc') || host.startsWith('fd')) return true
-  // IPv4-mapped: ::ffff:a.b.c.d or the URL-normalized hex ::ffff:7f00:1.
-  if (host.startsWith('::ffff:')) {
-    const tail = host.slice(7)
+  // NAT64 well-known prefix (64:ff9b::/96 & 64:ff9b:1::/48)
+  if (host.startsWith('64:ff9b:')) return true
+  // IPv4-mapped (::ffff:...) and IPv4-translated (::ffff:0:...)
+  const mappedPrefix = host.startsWith('::ffff:0:') ? '::ffff:0:' : host.startsWith('::ffff:') ? '::ffff:' : null
+  if (mappedPrefix) {
+    const tail = host.slice(mappedPrefix.length)
     if (tail.includes('.')) return isPrivateHost(tail)
     const groups = tail.split(':')
     if (groups.length === 2) {
@@ -156,6 +161,31 @@ function isPrivateV6(host: string): boolean {
     }
   }
   return false
+}
+
+export async function assertResolvedHostPublic(
+  url: URL,
+  provider: ImagegenProviderConfig,
+  kind: '图片' | '视频' = '图片',
+  lookupImpl: (hostname: string, options: { all: true }) => Promise<{ address: string }[]> = dnsLookup,
+): Promise<void> {
+  const rawHost = url.hostname.toLowerCase()
+  const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
+  if (!host || isIP(host) !== 0) return
+  const baseOrigin = new URL(provider.baseUrl).origin
+  const mediaOrigin = provider.mediaOrigin ? new URL(provider.mediaOrigin).origin : null
+  if (url.origin === baseOrigin || (mediaOrigin && url.origin === mediaOrigin)) return
+  try {
+    const records = await lookupImpl(host, { all: true })
+    for (const record of records) {
+      if (isPrivateHost(record.address)) {
+        throw new ImagegenUpstreamError(`上游返回的${kind}地址解析到了内网/回环地址，已拒绝`, 0, 502)
+      }
+    }
+  } catch (err) {
+    if (err instanceof ImagegenUpstreamError) throw err
+    // Let proxy-only DNS environments or downstream fetch handle resolution errors.
+  }
 }
 
 // The AbortSignal caps upstream time, not bytes: a hostile or broken upstream
@@ -302,11 +332,18 @@ async function fetchMediaWithSafeRedirects(
   fetchImpl: typeof fetch
 ): Promise<Response> {
   const baseOrigin = new URL(provider.baseUrl).origin
+  const mediaOrigin = provider.mediaOrigin ? new URL(provider.mediaOrigin).origin : null
+  const isConfiguredOrigin = (url: URL): boolean =>
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    (url.origin === baseOrigin || (mediaOrigin !== null && url.origin === mediaOrigin))
   let currentUrl = initialUrl
   for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop++) {
     // Caller already validated `initialUrl` via `resolveMediaUrl` (which allows
-    // configured private/mesh `baseUrl` & `mediaOrigin`); every subsequent 3xx
-    // hop is validated via `assertSafeImageUrl` before following.
+    // configured private/mesh `baseUrl` & `mediaOrigin`); external URLs also
+    // verify DNS resolution before connecting to block DNS-rebinding/wildcard SSRF.
+    if (fetchImpl === globalThis.fetch) {
+      await assertResolvedHostPublic(currentUrl, provider, kind)
+    }
     const apiKey = currentUrl.origin === baseOrigin ? provider.apiKey : null
     const response = await upstreamFetch(fetchImpl, currentUrl.toString(), {
       headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
@@ -323,7 +360,9 @@ async function fetchMediaWithSafeRedirects(
       } catch {
         throw new ImagegenUpstreamError(`上游返回的重定向${kind}地址无法解析`, 0, 502)
       }
-      currentUrl = assertSafeImageUrl(nextUrl.toString(), provider, kind)
+      currentUrl = isConfiguredOrigin(nextUrl)
+        ? nextUrl
+        : assertSafeImageUrl(nextUrl.toString(), provider, kind)
       continue
     }
     return response
@@ -531,19 +570,36 @@ async function collectOpenAIImages(
   if (!Array.isArray(data) || data.length === 0) {
     throw new ImagegenUpstreamError('上游返回中没有图片数据', 0, 502)
   }
-  const images: GeneratedImage[] = []
-  for (const item of data) {
-    if (images.length >= n) break
+  const candidates = data
+    .filter((item) => (typeof item.b64_json === 'string' && item.b64_json.length > 0) || (typeof item.url === 'string' && item.url.length > 0))
+    .slice(0, n)
+  if (candidates.length === 0) {
+    throw new ImagegenUpstreamError('上游返回的条目既无 b64_json 也无 url', 0, 502)
+  }
+  const settled = await mapConcurrent(candidates.length, FANOUT_LIMIT, async (idx) => {
+    const item = candidates[idx]!
     if (typeof item.b64_json === 'string' && item.b64_json.length > 0) {
       if (item.b64_json.length > MAX_B64_JSON_LENGTH) {
         throw new ImagegenUpstreamError('生成结果超过 32MB 上限', 0, 502)
       }
-      images.push(withImageMeta(item.b64_json, 'image/png'))
-    } else if (typeof item.url === 'string' && item.url.length > 0) {
-      images.push(await fetchImageBytes(resolveMediaUrl(item.url, provider), provider, signal, fetchImpl))
+      return withImageMeta(item.b64_json, 'image/png')
+    }
+    if (typeof item.url === 'string' && item.url.length > 0) {
+      return fetchImageBytes(resolveMediaUrl(item.url, provider), provider, signal, fetchImpl)
+    }
+    return null
+  })
+  const images: GeneratedImage[] = []
+  let firstError: unknown
+  for (const entry of settled) {
+    if (entry.status === 'fulfilled') {
+      if (entry.value) images.push(entry.value)
+    } else {
+      firstError ??= entry.reason
     }
   }
   if (images.length === 0) {
+    if (firstError) throw firstError
     throw new ImagegenUpstreamError('上游返回的条目既无 b64_json 也无 url', 0, 502)
   }
   const revisedPrompt = data.find((item) => typeof item.revised_prompt === 'string')?.revised_prompt

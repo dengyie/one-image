@@ -47,8 +47,8 @@ const OPTIONS: Array<{
   {
     mode: "auto",
     label: "自动",
-    ariaLabel: "自动跟随昼夜与系统",
-    title: "自动跟随系统与昼夜时段 (07:00–19:00 白天)",
+    ariaLabel: "自动按昼夜时段切换",
+    title: "自动按昼夜时段切换 (07:00–19:00 白天)",
     activeIconCls: "text-emerald-600 dark:text-emerald-400",
     Icon: Monitor,
   },
@@ -170,6 +170,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
     >
       <span
         aria-hidden="true"
+        data-theme-pill
         className="pointer-events-none absolute inset-y-0.5 rounded-full bg-white dark:bg-zinc-900 shadow-xs transition-[left,width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
         style={
           thumbRect && thumbRect.width > 0

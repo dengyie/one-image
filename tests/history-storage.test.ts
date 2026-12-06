@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import {
   listLocalHistory,
+  listLocalHistorySummaries,
   saveLocalHistory,
   getLocalHistory,
   deleteLocalHistory,
@@ -152,6 +153,18 @@ describe('history-storage', () => {
     const fetched = await getLocalHistory('thumb')
     expect(fetched?.thumbnail).toBe('data:stub')
     expect(withCustomThumb?.updatedAt).toBe(2000)
+
+    await clearAllLocalHistory()
+  })
+
+  it('lists local history summaries without hydrating originalBlob', async () => {
+    await clearAllLocalHistory()
+    await saveLocalHistory(makeItem('sum-1', 1000))
+    await saveLocalHistory(makeItem('sum-2', 2000))
+
+    const summaries = await listLocalHistorySummaries()
+    expect(summaries.map((s) => s.id)).toEqual(['sum-2', 'sum-1'])
+    expect('originalBlob' in (summaries[0] as unknown as Record<string, unknown>)).toBe(false)
 
     await clearAllLocalHistory()
   })

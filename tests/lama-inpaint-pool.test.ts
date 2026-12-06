@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LamaProcessPool, maintainInpaintWarm, nextInpaintMaintenanceDelayMs, type ChildLike, type ForkFn } from '../server/lama-inpaint'
+import {
+  LamaProcessPool,
+  disposeLamaPools,
+  maintainInpaintWarm,
+  nextInpaintMaintenanceDelayMs,
+  type ChildLike,
+  type ForkFn,
+} from '../server/lama-inpaint'
 
 // Behavior-driven fake child: replies are wired to the messages the pool
 // sends (ping/warm/run), so tests assert observable behavior instead of
@@ -237,6 +244,37 @@ describe('inpaint maintenance backoff', () => {
       expect(logged.some((l) => l.msg === 'inpaint tier warmed by maintenance prewarm')).toBe(true)
       expect(warmed).toBe(true)
     } finally {
+      disposeLamaPools()
+      vi.useRealTimers()
+    }
+  })
+
+  it('re-warms a tier that booted warm and later died (post-boot OOM recovery)', async () => {
+    vi.useFakeTimers()
+    try {
+      let warmed = true
+      let attempts = 0
+      const fakePool = {
+        isWarm: () => warmed,
+        prewarm: async () => {
+          attempts += 1
+          return (warmed = true)
+        },
+      }
+      maintainInpaintWarm(
+        { modelPath: '/models/migan.onnx', kind: 'migan' },
+        { log: () => {} },
+        30_000,
+        fakePool,
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(attempts).toBe(0)
+      warmed = false
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(attempts).toBe(1)
+      expect(warmed).toBe(true)
+    } finally {
+      disposeLamaPools()
       vi.useRealTimers()
     }
   })

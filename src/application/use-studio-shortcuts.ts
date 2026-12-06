@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { shouldHandleCanvasShortcut, isEditableTarget } from './studio-shortcuts'
 import { getEscapeStackDepth } from './escape-stack'
 
@@ -20,29 +20,36 @@ export interface UseStudioShortcutsOptions {
   onCompareEnd: () => void
 }
 
-export function useStudioShortcuts({
-  hasFile,
-  isOverlayOpen,
-  gestureActiveRef,
-  onOpenCommandPalette,
-  onOpenShortcuts,
-  onCloseTopOverlay,
-  onClearTool,
-  onSelectTool,
-  onUndo,
-  onRedo,
-  onCopy,
-  onExport,
-  onToggleHistory,
-  onCompareStart,
-  onCompareEnd,
-}: UseStudioShortcutsOptions): void {
+export function useStudioShortcuts(options: UseStudioShortcutsOptions): void {
+  const optionsRef = useRef(options)
+  optionsRef.current = options
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const {
+        hasFile,
+        isOverlayOpen,
+        gestureActiveRef,
+        onOpenCommandPalette,
+        onOpenShortcuts,
+        onCloseTopOverlay,
+        onClearTool,
+        onSelectTool,
+        onUndo,
+        onRedo,
+        onCopy,
+        onExport,
+        onToggleHistory,
+        onCompareStart,
+      } = optionsRef.current
+
       const mod = e.metaKey || e.ctrlKey
       const key = e.key.toLowerCase()
 
       if (mod && key === 'k') {
+        if (typeof document !== 'undefined' && document.querySelector('[data-confirm-dialog="true"]')) {
+          return
+        }
         e.preventDefault()
         onOpenCommandPalette()
         return
@@ -86,6 +93,9 @@ export function useStudioShortcuts({
         return
       }
       if (mod && key === 'c' && hasFile) {
+        if (typeof window !== 'undefined' && window.getSelection()?.toString()) {
+          return
+        }
         e.preventDefault()
         onCopy()
         return
@@ -115,32 +125,17 @@ export function useStudioShortcuts({
     }
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === '\\') onCompareEnd()
+      if (e.key === '\\') optionsRef.current.onCompareEnd()
     }
+    const onBlur = () => optionsRef.current.onCompareEnd()
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onCompareEnd)
+    window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onCompareEnd)
+      window.removeEventListener('blur', onBlur)
     }
-  }, [
-    hasFile,
-    isOverlayOpen,
-    gestureActiveRef,
-    onOpenCommandPalette,
-    onOpenShortcuts,
-    onCloseTopOverlay,
-    onClearTool,
-    onSelectTool,
-    onUndo,
-    onRedo,
-    onCopy,
-    onExport,
-    onToggleHistory,
-    onCompareStart,
-    onCompareEnd,
-  ])
+  }, [])
 }

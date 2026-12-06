@@ -44,6 +44,8 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
   const [quota, setQuota] = useState<{ used: number; cap: number; remaining: number } | null>(null)
   const resultUrlRef = useRef<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
 
   const refreshQuota = () => {
     void fetchVideogenQuota().then((next) => {
@@ -86,6 +88,17 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
     }
   }, [isOpen])
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      abortRef.current = null
+      if (resultUrlRef.current) {
+        URL.revokeObjectURL(resultUrlRef.current)
+        resultUrlRef.current = null
+      }
+    }
+  }, [])
+
   const provider = providers.find((p) => p.id === providerId)
   const modelInfo = provider?.models.find((m) => m.id === model)
 
@@ -101,7 +114,7 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
   }, [provider])
 
   const handleGenerate = async () => {
-    if (!provider) return
+    if (loading || !provider) return
     const cleanPrompt = prompt.trim()
     if (!cleanPrompt) {
       setError('请先输入提示词')
@@ -125,8 +138,10 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
       },
       { signal: controller.signal },
     )
+    if (abortRef.current !== controller) return
     abortRef.current = null
     setLoading(false)
+    if (controller.signal.aborted || !isOpenRef.current) return
     refreshQuota()
     if (!res.ok || !res.data) {
       if (res.needsAuth) {

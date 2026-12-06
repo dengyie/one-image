@@ -96,7 +96,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-100">{current.name}</span>
           {current.email && (
-            <span className="block truncate text-[10px] text-zinc-400">{current.email}</span>
+            <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">{current.email}</span>
           )}
         </span>
         <UiIcon name="chevron-down" size={12} className="shrink-0 text-zinc-400" />
@@ -134,7 +134,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
                       <span className="block truncate text-[11px] font-medium text-zinc-800 dark:text-zinc-100">
                         {account.name}
                       </span>
-                      <span className="block truncate text-[10px] text-zinc-400">
+                      <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400">
                         {[account.role, account.plan].filter(Boolean).join(" · ") || account.email}
                       </span>
                     </span>

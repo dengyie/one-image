@@ -135,7 +135,7 @@ export default function ColorPickerPopover({
       className={`w-64 rounded-xl border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${className}`}
     >
       <div className="flex items-center gap-1.5">
-        <span className="h-6 w-6 shrink-0 rounded-md border border-zinc-200" style={{ backgroundColor: hex }} />
+        <span className="h-6 w-6 shrink-0 rounded-md border border-zinc-200 dark:border-zinc-700" style={{ backgroundColor: hex }} />
         {showHexInput ? (
           <input
             data-color-hex-input
@@ -153,7 +153,7 @@ export default function ColorPickerPopover({
             data-color-eyedropper
             title="从页面取色"
             onClick={() => onEyedropperClick?.()}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             {EYEDROPPER_SVG}
           </button>

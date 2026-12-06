@@ -1,5 +1,5 @@
 // Source: awesome-ui llms.txt #55
-import React, { useRef, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { UiIcon, type UiIconName } from "./UiIcon";
 
 export interface TabItem {
@@ -18,6 +18,7 @@ export interface TabsProps {
   variant?: "underline" | "pills";
   onChange?: (id: string) => void;
   ariaLabel?: string;
+  panelIdPrefix?: string;
   className?: string;
 }
 
@@ -31,8 +32,10 @@ export const Tabs: React.FC<TabsProps> = ({
   variant = "underline",
   onChange,
   ariaLabel = "Tabs",
+  panelIdPrefix,
   className = "",
 }) => {
+  const uid = useId();
   const [internalId, setInternalId] = useState(defaultActiveId ?? tabs[0]?.id ?? "");
   const current = activeId ?? internalId;
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -91,9 +94,9 @@ export const Tabs: React.FC<TabsProps> = ({
             }}
             type="button"
             role="tab"
-            id={`tab-${tab.id}`}
+            id={`${uid}-tab-${tab.id}`}
             aria-selected={active}
-            aria-controls={`panel-${tab.id}`}
+            aria-controls={panelIdPrefix ? `${panelIdPrefix}-${tab.id}` : undefined}
             tabIndex={active ? 0 : -1}
             disabled={tab.disabled}
             onClick={() => select(tab)}
@@ -103,7 +106,15 @@ export const Tabs: React.FC<TabsProps> = ({
             {tab.icon && <UiIcon name={tab.icon} size={13} />}
             <span>{tab.label}</span>
             {tab.badge !== undefined && (
-              <span className="rounded-full bg-zinc-100 px-1.5 text-[10px] tabular-nums text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+              <span
+                className={`rounded-full px-1.5 text-[10px] tabular-nums ${
+                  isPills
+                    ? active
+                      ? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                      : "bg-zinc-200/80 text-zinc-700 dark:bg-zinc-700/70 dark:text-zinc-200"
+                    : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                }`}
+              >
                 {tab.badge}
               </span>
             )}

@@ -102,7 +102,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
               {selectedModel ? selectedModel.name : placeholder}
             </span>
             {selectedModel?.provider && (
-              <span className="text-[10px] text-zinc-400 font-mono">
+              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
                 {selectedModel.provider}
                 {selectedModel.contextLength ? ` · ${selectedModel.contextLength}` : ""}
               </span>
@@ -139,7 +139,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
 
           <div className="overflow-y-auto p-1.5 space-y-1 max-h-60" role="listbox">
             {filteredModels.length === 0 ? (
-              <div className="p-3 text-center text-zinc-400 text-xs">未找到匹配模型</div>
+              <div className="p-3 text-center text-zinc-500 dark:text-zinc-400 text-xs">未找到匹配模型</div>
             ) : (
               filteredModels.map((model) => {
                 const isSelected = model.id === selectedId;

@@ -61,7 +61,7 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = ({
         <span className="relative flex h-2 w-2">
           {status === "online" && (
             <span
-              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${config.pingBg}`}
+              className={`animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full opacity-75 ${config.pingBg}`}
             />
           )}
           <span className={`relative inline-flex rounded-full h-2 w-2 ${config.dotBg}`} />

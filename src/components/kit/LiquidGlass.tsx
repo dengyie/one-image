@@ -34,6 +34,8 @@ export interface LiquidGlassProps {
    */
   glareOpacity?: number;
   overflowVisible?: boolean;
+  padding?: "default" | "compact" | "none";
+  contentClassName?: string;
   className?: string;
   style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -54,6 +56,8 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
   maxTilt: maxTiltProp = 4,
   glareOpacity: glareOpacityProp = 0.35,
   overflowVisible = false,
+  padding = "default",
+  contentClassName = "",
   className = "",
   style,
   onClick,
@@ -100,8 +104,12 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       const gyPercent = ((y / rect.height) * 100).toFixed(1);
 
       if (interactive && glareRef.current) {
+        const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
         glareRef.current.style.opacity = glareOpacity.toString();
-        glareRef.current.style.background = `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.2) 35%, transparent 65%)`;
+        glareRef.current.style.mixBlendMode = isDark ? "overlay" : "normal";
+        glareRef.current.style.background = isDark
+          ? `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.2) 35%, transparent 65%)`
+          : `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.92) 0%, rgba(16,185,129,0.14) 38%, transparent 68%)`;
       }
 
       if (enableTilt && variant !== "sidebar") {
@@ -130,11 +138,17 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
     }
   };
 
-  // Variant geometry
+  // Variant geometry & padding (conditional padding avoids Tailwind v4 utility cascade collisions)
+  const padMap = {
+    capsule: padding === "none" ? "" : padding === "compact" ? "px-2.5 py-1.5" : "px-5 py-2.5",
+    card: padding === "none" ? "" : padding === "compact" ? "p-3.5" : "p-6",
+    sidebar: padding === "compact" ? "p-2.5" : "",
+  }[variant];
+
   const variantClasses = {
-    capsule: "rounded-full px-5 py-2.5 inline-flex items-center",
-    card: "rounded-2xl sm:rounded-3xl p-6 block",
-    sidebar: "rounded-none border-r h-full block",
+    capsule: `rounded-full ${padMap} inline-flex items-center`,
+    card: `rounded-2xl sm:rounded-3xl ${padMap} block`,
+    sidebar: `rounded-none border-r h-full ${padMap} block`,
   }[variant];
 
   // Material blur & vibrancy density
@@ -181,7 +195,7 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       />
 
       {/* Content wrapper */}
-      <div className="relative z-10 h-full w-full">{children}</div>
+      <div className={`relative z-10 h-full w-full ${contentClassName}`}>{children}</div>
     </div>
   );
 };

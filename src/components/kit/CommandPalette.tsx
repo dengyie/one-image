@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { UiIcon, UiIconName } from "./UiIcon";
 import { useEscapeHandler } from "../../application/escape-stack";
 import { usePresence } from "../../application/use-presence";
+import { useDialogFocus } from "../../application/use-dialog-focus";
 
 export interface CommandItem {
   id: string;
@@ -33,6 +34,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return items;
@@ -56,11 +59,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   useEffect(() => setActiveIndex(0), [query]);
 
   useEscapeHandler(isOpen, () => onClose?.());
+  useDialogFocus(isOpen, dialogRef);
   const { mounted, exiting } = usePresence(isOpen, 130);
 
   useEffect(() => {
     if (!isOpen) return;
+    optionRefs.current[activeIndex]?.scrollIntoView?.({ block: "nearest" });
+  }, [isOpen, activeIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setActiveIndex((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
@@ -86,18 +96,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/45 backdrop-blur-sm`}
+      className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-[65] flex items-start justify-center pt-[15vh] bg-black/45 backdrop-blur-sm`}
       onClick={() => isOpen && onClose?.()}
       role="dialog"
       aria-modal="true"
       aria-label="命令面板"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} w-full max-w-lg mx-4 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
-          <UiIcon name="search" size={16} className="text-zinc-400 shrink-0" />
+          <UiIcon name="search" size={16} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -106,14 +118,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             placeholder={placeholder}
             className="w-full bg-transparent border-none text-sm text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none"
           />
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded border border-zinc-200 dark:border-zinc-700">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded border border-zinc-200 dark:border-zinc-700">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-72 overflow-y-auto p-1.5" role="listbox">
           {filtered.length === 0 ? (
-            <div className="p-4 text-center text-sm text-zinc-400">未找到匹配命令</div>
+            <div className="p-4 text-center text-sm text-zinc-500 dark:text-zinc-400">未找到匹配命令</div>
           ) : (
             filtered.map((item, idx) => {
               const showGroup = item.group && item.group !== lastGroup;
@@ -122,11 +134,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               return (
                 <React.Fragment key={item.id}>
                   {showGroup && (
-                    <div className="px-2.5 pt-2.5 pb-1 text-[10px] uppercase font-semibold tracking-wider text-zinc-400">
+                    <div className="px-2.5 pt-2.5 pb-1 text-[10px] uppercase font-semibold tracking-wider text-zinc-500 dark:text-zinc-400">
                       {item.group}
                     </div>
                   )}
                   <button
+                    key={item.id}
+                    ref={(el) => {
+                      optionRefs.current[idx] = el;
+                    }}
                     type="button"
                     role="option"
                     aria-selected={isActive}
@@ -153,11 +169,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     <span className="flex-1 min-w-0">
                       <span className="block truncate font-medium">{item.label}</span>
                       {item.hint && (
-                        <span className="block truncate text-[11px] text-zinc-400">{item.hint}</span>
+                        <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">{item.hint}</span>
                       )}
                     </span>
                     {item.shortcut && (
-                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded border border-zinc-200 dark:border-zinc-700 shrink-0">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 rounded border border-zinc-200 dark:border-zinc-700 shrink-0">
                         {item.shortcut}
                       </kbd>
                     )}
@@ -169,7 +185,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Shortcut hint bar */}
-        <div className="flex items-center justify-end gap-3 px-4 py-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 text-[10px] text-zinc-400 dark:text-zinc-500">
+        <div className="flex items-center justify-end gap-3 px-4 py-2 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 text-[10px] text-zinc-500 dark:text-zinc-400">
           {[
             { keys: ["↑", "↓"], label: "选择" },
             { keys: ["↵"], label: "确认" },

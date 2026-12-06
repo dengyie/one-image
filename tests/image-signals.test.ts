@@ -191,4 +191,18 @@ describe('scanMetadataSignals', () => {
     expect(scan).not.toBeNull()
     expect(scan!.selfDeclared).toEqual([])
   })
+
+  it('bounds CPU budget against crafted repeated 0x79 CBOR length prefixes ending in null byte', () => {
+    // 256 KB of 0x79 ('y', CBOR 2-byte length = 0x7979 = 31097) with periodic 0x00
+    // would exceed MAX_SCANNED_BYTES quickly instead of running O(n*31KB) uncounted.
+    const crafted = new Uint8Array(256 * 1024).fill(0x79)
+    for (let i = 31096; i < crafted.length; i += 31097) crafted[i] = 0x00
+    const png = pngWithChunks([{ type: 'caBX', data: crafted }])
+    const started = performance.now()
+    const scan = scanMetadataSignals(png)
+    const elapsedMs = performance.now() - started
+    expect(scan).not.toBeNull()
+    expect(scan!.selfDeclared).toEqual([])
+    expect(elapsedMs).toBeLessThan(200)
+  })
 })

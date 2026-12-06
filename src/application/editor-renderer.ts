@@ -306,6 +306,7 @@ function applyStrokeMosaic(
   const mask = factory.create(width, height)
   const maskContext = mask.getContext('2d')
   if (!maskContext) return
+  maskContext.clearRect?.(0, 0, width, height)
   const local = transformed.map((point) => ({ x: point.x - x, y: point.y - y }))
   maskContext.fillStyle = '#ffffff'
   maskContext.strokeStyle = '#ffffff'
@@ -717,19 +718,28 @@ function drawAnnotations(
           const stampKey = `${text}|${fontSize}|${color}|${stepX}x${stepY}`
           let stamp = tileStampCache.get(stampKey)
           if (!stamp) {
-            const made = factory.create(stepX, stepY)
+            const ownCanvas: RenderCanvas | null =
+              typeof OffscreenCanvas !== 'undefined'
+                ? (new OffscreenCanvas(stepX, stepY) as unknown as RenderCanvas)
+                : typeof document !== 'undefined'
+                  ? Object.assign(document.createElement('canvas'), { width: stepX, height: stepY }) as unknown as RenderCanvas
+                  : null
+            const made = ownCanvas ?? factory.create(stepX, stepY)
             const sctx = made.getContext('2d')
             if (sctx) {
               sctx.font = font
               sctx.fillStyle = color
               sctx.textBaseline = 'bottom'
               sctx.fillText?.(text, 0, Math.round(fontSize * 1.2))
-              tileStampCache.set(stampKey, made)
-              stamp = made
-              if (tileStampCache.size > 8) {
-                const oldest = tileStampCache.keys().next().value
-                if (oldest !== undefined) tileStampCache.delete(oldest)
+              // Never retain a transient factory scratch canvas (e.g. from CanvasViewport's frame pool) inside tileStampCache.
+              if (ownCanvas) {
+                tileStampCache.set(stampKey, made)
+                if (tileStampCache.size > 8) {
+                  const oldest = tileStampCache.keys().next().value
+                  if (oldest !== undefined) tileStampCache.delete(oldest)
+                }
               }
+              stamp = made
             }
           }
           const pattern = stamp && context.createPattern ? context.createPattern(stamp as unknown as CanvasImageSource, 'repeat') : null

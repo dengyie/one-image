@@ -4,9 +4,13 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   AgentStepTimeline,
   AnimatedCounter,
+  ConfirmDialog,
+  EditorToolPalette,
+  LiquidGlass,
   SpotlightGlareCard,
   StepSlider,
   ThemeToggle,
+  ToggleSwitch,
   UsageMeter,
   ZoomControlBar,
 } from '../src/components/kit'
@@ -103,5 +107,38 @@ describe('studio UI & awesome-ui-kit contracts (SSR-safe)', () => {
     expect(toggleHtml).toContain('自动')
     expect(toggleHtml).toContain('data-theme-option="light"')
     expect(toggleHtml).toContain('data-theme-option="dark"')
+  })
+
+  it('prevents Tailwind v4 cascade collisions and preserves accessible dialog/switch contracts', () => {
+    const capsuleHtml = renderToStaticMarkup(
+      React.createElement(LiquidGlass, { variant: 'capsule', padding: 'none' }, React.createElement('span', null, 'bar')),
+    )
+    expect(capsuleHtml).not.toContain('px-5')
+    expect(capsuleHtml).not.toContain('py-2.5')
+
+    const paletteHtml = renderToStaticMarkup(
+      React.createElement(EditorToolPalette, {
+        bare: true,
+        tools: [{ id: 'crop', label: '裁剪', icon: React.createElement('span') }],
+      }),
+    )
+    expect(paletteHtml).not.toContain('bg-white/90')
+
+    const switchHtml = renderToStaticMarkup(
+      React.createElement(ToggleSwitch, { checked: true, ariaLabel: '抹除元数据' }),
+    )
+    expect(switchHtml).toContain('aria-label="抹除元数据"')
+    expect(switchHtml).not.toContain('>抹除元数据<')
+
+    const confirmHtml = renderToStaticMarkup(
+      React.createElement(ConfirmDialog, {
+        isOpen: true,
+        tone: 'warning',
+        title: '确认覆盖',
+        confirmText: '继续',
+      }),
+    )
+    expect(confirmHtml).toContain('text-zinc-950')
+    expect(confirmHtml).toContain('data-confirm-dialog="true"')
   })
 })

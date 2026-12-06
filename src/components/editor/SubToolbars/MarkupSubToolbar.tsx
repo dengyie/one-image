@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useEscapeHandler } from '../../../application/escape-stack'
 import { UiIcon, type UiIconName } from '../../ui/UiIcon'
 import { ColorPickerPopover, SegmentedControl, StepSlider } from '../../kit'
 import { ANNOTATION_COLORS, SUBTOOLBAR_PANEL_CLASS } from './shared'
@@ -37,23 +38,26 @@ export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
   onWidthSelect,
 }) => {
   const [showPicker, setShowPicker] = useState(false)
-  const pickerWrapRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEscapeHandler(showPicker, () => setShowPicker(false))
 
   useEffect(() => {
     if (!showPicker) return undefined
     const onDown = (e: MouseEvent) => {
-      if (pickerWrapRef.current && !pickerWrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        !(triggerRef.current && triggerRef.current.contains(target))
+      ) {
         setShowPicker(false)
       }
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowPicker(false)
-    }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
     }
   }, [showPicker])
 
@@ -65,7 +69,7 @@ export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
   return (
     <div className="relative flex flex-col items-center">
       {showPicker && (
-        <div ref={pickerWrapRef} className="oi-zoom-in mb-2 z-50">
+        <div ref={popoverRef} className="oi-zoom-in mb-2 z-50">
           <ColorPickerPopover
             value={currentColor}
             documentColors={ANNOTATION_COLORS}
@@ -97,7 +101,7 @@ export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
                 type="button"
                 aria-label={`选择颜色 ${c}`}
                 onClick={() => onColorSelect(c)}
-                className={`w-4 h-4 rounded-full border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isSelected
                     ? 'scale-125 ring-2 ring-emerald-500 ring-offset-1 ring-offset-white dark:ring-offset-zinc-900 border-emerald-400'
                     : 'border-zinc-300 dark:border-zinc-700 hover:scale-110'
@@ -107,7 +111,9 @@ export const MarkupSubToolbar: React.FC<MarkupSubToolbarProps> = ({
             )
           })}
           <button
+            ref={triggerRef}
             type="button"
+            aria-expanded={showPicker}
             onClick={() => setShowPicker((v) => !v)}
             title="更多自定义颜色"
             aria-label="打开取色面板"

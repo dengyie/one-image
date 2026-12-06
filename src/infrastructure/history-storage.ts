@@ -86,7 +86,17 @@ export function openHistoryDB(): Promise<IDBDatabase> {
         }
       }
 
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        const db = request.result
+        db.onclose = () => {
+          connectionPromise = null
+        }
+        db.onversionchange = () => {
+          db.close()
+          connectionPromise = null
+        }
+        resolve(db)
+      }
       request.onerror = () => reject(request.error)
     })
     connectionPromise.catch(() => {
@@ -99,6 +109,46 @@ export function openHistoryDB(): Promise<IDBDatabase> {
 function dropOriginalBlob(item: LocalHistoryItem): StoredProject {
   const { originalBlob: _dropped, ...rest } = item
   return rest
+}
+
+export type LocalHistorySummary = Omit<LocalHistoryItem, 'originalBlob'>
+
+export async function listLocalHistorySummaries(): Promise<LocalHistorySummary[]> {
+  if (!isIndexedDBSupported()) return []
+
+  try {
+    const db = await openHistoryDB()
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction([STORE_NAME, BLOB_STORE_NAME], 'readonly')
+      const index = tx.objectStore(STORE_NAME).index('by_updatedAt')
+      const blobs = tx.objectStore(BLOB_STORE_NAME)
+      const request = index.openCursor(null, 'prev')
+      const records: StoredProject[] = []
+      const blobKeyRequests: IDBRequest<IDBValidKey | undefined>[] = []
+
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (cursor) {
+          records.push(cursor.value as StoredProject)
+          blobKeyRequests.push(blobs.getKey(cursor.value.id))
+          cursor.continue()
+        }
+      }
+      request.onerror = () => reject(request.error)
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
+      tx.oncomplete = () => {
+        const results: LocalHistorySummary[] = []
+        for (let i = 0; i < records.length; i++) {
+          if (blobKeyRequests[i].result !== undefined) results.push(records[i])
+        }
+        resolve(results)
+      }
+    })
+  } catch (err) {
+    console.error('Failed to list local history summaries:', err)
+    return []
+  }
 }
 
 export async function listLocalHistory(): Promise<LocalHistoryItem[]> {
@@ -123,6 +173,8 @@ export async function listLocalHistory(): Promise<LocalHistoryItem[]> {
         }
       }
       request.onerror = () => reject(request.error)
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
       tx.oncomplete = () => {
         const results: LocalHistoryItem[] = []
         for (let i = 0; i < records.length; i++) {
@@ -271,6 +323,8 @@ export async function getLocalHistory(id: string): Promise<LocalHistoryItem | nu
       }
       recordRequest.onerror = () => reject(recordRequest.error)
       blobRequest.onerror = () => reject(blobRequest.error)
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
     })
   } catch {
     return null

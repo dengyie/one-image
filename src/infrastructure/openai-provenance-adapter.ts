@@ -42,6 +42,42 @@ interface OpenAIResult {
   generated_at?: string | null
 }
 
+const MAX_PROVENANCE_BODY_BYTES = 1024 * 1024
+
+async function readResponseTextCapped(response: Response, capBytes = MAX_PROVENANCE_BODY_BYTES): Promise<string> {
+  const rawLength = response.headers?.get?.('content-length')
+  const declared = rawLength !== null && rawLength !== undefined && rawLength.trim() !== '' ? Number(rawLength) : NaN
+  if (Number.isFinite(declared) && declared > capBytes) {
+    void response.body?.cancel?.().catch(() => {})
+    throw createProvenanceError('provider-error', true, 502, 'OpenAI provenance response exceeded size limit')
+  }
+  const body = response.body
+  if (!body) {
+    const text = await response.text()
+    if (new TextEncoder().encode(text).byteLength > capBytes) {
+      throw createProvenanceError('provider-error', true, 502, 'OpenAI provenance response exceeded size limit')
+    }
+    return text
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+    total += chunk.byteLength
+    if (total > capBytes) {
+      await body.cancel?.().catch(() => {})
+      throw createProvenanceError('provider-error', true, 502, 'OpenAI provenance response exceeded size limit')
+    }
+    chunks.push(chunk)
+  }
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(combined)
+}
+
 export class OpenAIProvenanceAdapter {
   private readonly fetcher: typeof fetch
   private readonly endpoint: string
@@ -75,15 +111,39 @@ export class OpenAIProvenanceAdapter {
       timedOut = true
       controller.abort(new DOMException('provider request timed out', 'AbortError'))
     }, this.timeoutMs)
-    let response: Response
     try {
-      response = await this.fetcher(this.endpoint, {
+      const response = await this.fetcher(this.endpoint, {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.options.apiKey}` },
         body: form,
         signal: controller.signal,
       })
+
+      if (!response.ok) throw await normalizeProviderError(response)
+      const rawText = await readResponseTextCapped(response)
+      let payload: { results?: unknown }
+      try {
+        payload = JSON.parse(rawText) as { results?: unknown }
+      } catch (cause) {
+        throw createProvenanceError('provider-error', true, 502, 'OpenAI returned an invalid provenance response', cause)
+      }
+      if (!Array.isArray(payload.results) || payload.results.some((item) => !isOpenAIResult(item))) {
+        throw createProvenanceError('provider-error', true, 502, 'OpenAI returned an invalid provenance response')
+      }
+      const checkedAt = new Date().toISOString()
+      const evidence = (payload.results ?? []).map((item): ProvenanceEvidence => ({
+        source: 'openai',
+        signal: item.type,
+        outcome: item.outcome,
+        validationState: item.validation_state,
+        issuer: item.issuer,
+        model: item.model,
+        generatedAt: item.generated_at,
+        checkedAt,
+      }))
+      return { source: 'openai', checkedAt, evidence }
     } catch (cause) {
+      if (isProvenanceError(cause)) throw cause
       if (requestAborted && !timedOut) {
         throw createProvenanceError('request-aborted', false, 499, 'provenance request abandoned by client', cause)
       }
@@ -95,29 +155,15 @@ export class OpenAIProvenanceAdapter {
       clearTimeout(timeout)
       requestSignal?.removeEventListener('abort', onRequestAbort)
     }
-
-    if (!response.ok) throw await normalizeProviderError(response)
-    const payload = await response.json() as { results?: unknown }
-    if (!Array.isArray(payload.results) || payload.results.some((item) => !isOpenAIResult(item))) {
-      throw createProvenanceError('provider-error', true, 502, 'OpenAI returned an invalid provenance response')
-    }
-    const checkedAt = new Date().toISOString()
-    const evidence = (payload.results ?? []).map((item): ProvenanceEvidence => ({
-      source: 'openai',
-      signal: item.type,
-      outcome: item.outcome,
-      validationState: item.validation_state,
-      issuer: item.issuer,
-      model: item.model,
-      generatedAt: item.generated_at,
-      checkedAt,
-    }))
-    return { source: 'openai', checkedAt, evidence }
   }
 }
 
 function isAbortError(value: unknown): boolean {
   return typeof value === 'object' && value !== null && 'name' in value && (value as { name?: unknown }).name === 'AbortError'
+}
+
+function isProvenanceError(value: unknown): value is ProvenanceError {
+  return typeof value === 'object' && value !== null && (value as { name?: unknown }).name === 'ProvenanceError'
 }
 
 function isOpenAIResult(value: unknown): value is OpenAIResult {
@@ -136,7 +182,12 @@ async function normalizeProviderError(response: Response): Promise<ProvenanceErr
   const code = status === 400 ? 'invalid-input' : status === 401 || status === 403 || status === 404 ? 'provider-auth' : status === 429 ? 'provider-rate-limit' : status >= 500 ? 'provider-unavailable' : 'provider-error'
   const retryable = code === 'provider-rate-limit' || code === 'provider-unavailable'
   const fallbackMessage = `OpenAI provenance request failed with HTTP ${status}`
-  const rawBody = await response.text()
+  let rawBody = ''
+  try {
+    rawBody = await readResponseTextCapped(response, 64 * 1024)
+  } catch {
+    rawBody = ''
+  }
   let message = fallbackMessage
   if (rawBody) {
     try {

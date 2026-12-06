@@ -125,7 +125,22 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
       data-segmented-control={variant}
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`relative inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800 ${fullWidth ? "flex w-full" : ""} ${className}`}
+      onKeyDown={(e) => {
+        if (disabled || segmentCount === 0) return
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
+        e.preventDefault()
+        let nextIdx = activeIndex
+        if (e.key === 'ArrowRight') nextIdx = (activeIndex + 1) % segmentCount
+        else if (e.key === 'ArrowLeft') nextIdx = (activeIndex - 1 + segmentCount) % segmentCount
+        else if (e.key === 'Home') nextIdx = 0
+        else if (e.key === 'End') nextIdx = segmentCount - 1
+        const nextOpt = options[nextIdx]
+        if (nextOpt) {
+          onChange?.(nextOpt.value)
+          buttonRefs.current[nextIdx]?.focus()
+        }
+      }}
+      className={`relative ${fullWidth ? "flex w-full" : "inline-flex"} rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800 ${className}`}
     >
       {segmentCount > 0 && (
         <span
@@ -153,6 +168,7 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
             type="button"
             role="radio"
             aria-checked={active ? "true" : "false"}
+            tabIndex={active ? 0 : -1}
             data-segment={option.value}
             data-segment-active={active ? "true" : "false"}
             disabled={disabled}
@@ -172,7 +188,7 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
                 className={`rounded-full px-1.5 py-px font-mono text-[10px] ${
                   active
                     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                    : "bg-white/70 dark:bg-zinc-700/50 text-zinc-500"
+                    : "bg-white/70 dark:bg-zinc-700/50 text-zinc-600 dark:text-zinc-300"
                 }`}
               >
                 {option.badge}

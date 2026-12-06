@@ -11,7 +11,7 @@
   } catch (_) {}
   var hour = new Date().getHours();
   var isNight = hour >= 19 || hour < 7;
-  var resolved = mode === 'auto' ? (prefersDark || isNight ? 'dark' : 'light') : mode;
+  var resolved = mode === 'auto' ? (isNight ? 'dark' : 'light') : mode;
   var root = document.documentElement;
   root.classList.toggle('dark', resolved === 'dark');
   root.dataset.theme = mode;

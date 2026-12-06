@@ -3,6 +3,7 @@ import React, { useRef } from "react";
 import { UiIcon } from "./UiIcon";
 import { useEscapeHandler } from "../../application/escape-stack";
 import { usePresence } from "../../application/use-presence";
+import { useDialogFocus } from "../../application/use-dialog-focus";
 
 export interface ModalProps {
   open: boolean;
@@ -45,6 +46,7 @@ export const Modal: React.FC<ModalProps> = ({
   const { mounted, exiting } = usePresence(open, 140);
 
   useEscapeHandler(open && dismissible, () => onClose?.());
+  useDialogFocus(open, panelRef);
 
   if (!mounted) return null;
 
@@ -61,6 +63,7 @@ export const Modal: React.FC<ModalProps> = ({
       />
       <div
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

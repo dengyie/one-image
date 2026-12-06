@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { formatBytes } from '../../domain/format'
 import { UiIcon } from '../ui/UiIcon'
 import { LiquidGlass, Tag } from '../kit'
@@ -36,19 +36,53 @@ export const ImageListPanel: React.FC<ImageListPanelProps> = ({
   onSelect,
   onClose,
 }) => {
+  const [mobileExpanded, setMobileExpanded] = useState(false)
   if (images.length < 2) return null
 
   return (
     <aside
       data-testid="image-list-panel"
-      className={`absolute left-3 top-20 bottom-28 z-30 w-[108px] flex flex-col ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
+      className={`absolute left-3 top-20 z-30 flex flex-col ${
+        mobileExpanded ? 'bottom-28 w-[96px] sm:w-[108px]' : 'sm:bottom-28 sm:w-[108px]'
+      } ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
     >
-      <LiquidGlass variant="card" intensity="regular" interactive={false} glareOpacity={0.12} className="h-full flex flex-col !p-0 !rounded-2xl overflow-hidden">
+      {/* Mobile compact toggle when collapsed so canvas is not occluded */}
+      {!mobileExpanded && (
+        <button
+          type="button"
+          onClick={() => setMobileExpanded(true)}
+          aria-label={`展开多图列表 (${images.length})`}
+          className="sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/88 dark:bg-zinc-900/85 border border-stone-300/75 dark:border-white/12 shadow-md text-[11px] font-medium text-zinc-800 dark:text-zinc-100 backdrop-blur-xl cursor-pointer"
+        >
+          <UiIcon name="image" size={13} className="text-emerald-600 dark:text-emerald-400" />
+          <span>{images.length} 图</span>
+        </button>
+      )}
+
+      <LiquidGlass
+        variant="card"
+        intensity="regular"
+        padding="none"
+        interactive={false}
+        glareOpacity={0.12}
+        contentClassName="flex flex-col"
+        className={`h-full rounded-2xl overflow-hidden ${mobileExpanded ? 'flex' : 'hidden sm:flex'}`}
+      >
         <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5 border-b border-zinc-200/70 dark:border-zinc-800/80 shrink-0">
           <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">图片</span>
-          <Tag label={String(images.length)} tone="neutral" size="sm" />
+          <div className="flex items-center gap-1">
+            <Tag label={String(images.length)} tone="neutral" size="sm" />
+            <button
+              type="button"
+              aria-label="收起图片列表"
+              onClick={() => setMobileExpanded(false)}
+              className="sm:hidden rounded p-0.5 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+            >
+              <UiIcon name="x" size={11} />
+            </button>
+          </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-1.5 flex flex-col gap-1.5">
+        <div data-testid="image-list-scroll" className="flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-1.5">
           {images.map((img) => {
             const active = img.rootId === activeRootId
             return (

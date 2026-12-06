@@ -30,8 +30,8 @@ interface EmptyDropzoneProps {
   onOpenVideoGen?: () => void
 }
 
-const ACCEPTED_MIME_TYPES = 'image/jpeg,image/png,image/webp,image/avif'
-const FORMAT_LABELS = ['JPEG', 'PNG', 'WebP', 'AVIF']
+const ACCEPTED_MIME_TYPES = 'image/jpeg,image/png,image/webp'
+const FORMAT_LABELS = ['JPEG', 'PNG', 'WebP']
 const DARK_CONTOUR_INK: [number, number, number] = [0.24, 0.76, 0.58]
 const LIGHT_CONTOUR_INK: [number, number, number] = [0.14, 0.44, 0.34]
 
@@ -49,7 +49,7 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   const pasteShortcut = formatModKey('V', isMac)
 
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors">
+    <div className="relative w-full h-full flex flex-col items-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors">
       <div
         aria-hidden="true"
         className={`fixed inset-0 pointer-events-none z-0 ${
@@ -65,7 +65,7 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
         />
       </Suspense>
 
-      <div className="relative z-10 w-full max-w-xl flex flex-col items-center">
+      <div className="relative z-10 my-auto w-full max-w-xl flex flex-col items-center">
         <LiquidGlass variant="card" intensity="regular" interactive glareOpacity={0.18} className="oi-slide-up w-full max-w-md p-6 sm:p-7">
           <div className="flex flex-col items-center text-center mb-4">
             <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">

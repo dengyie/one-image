@@ -4,8 +4,8 @@
   "description": "本地优先的图片处理工作台：转换、编辑、水印与溯源，图片不出浏览器。",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d1412",
-  "theme_color": "#0d1412",
+  "background_color": "#0a0c10",
+  "theme_color": "#0a0c10",
   "icons": [
     {
       "src": "/favicon-192.png",

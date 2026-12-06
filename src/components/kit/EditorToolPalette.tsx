@@ -17,6 +17,7 @@ export interface EditorToolPaletteProps {
   activeCount?: number;
   showKbdHints?: boolean;
   activeClassName?: string;
+  bare?: boolean;
   onSelect?: (id: string) => void;
   className?: string;
 }
@@ -34,6 +35,7 @@ export default function EditorToolPalette({
   activeCount,
   showKbdHints = true,
   activeClassName = "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-zinc-950",
+  bare = false,
   onSelect,
   className = "",
 }: EditorToolPaletteProps) {
@@ -70,9 +72,15 @@ export default function EditorToolPalette({
     return () => observer.disconnect();
   }, [measurePill]);
 
+  const shellChrome = bare
+    ? ""
+    : vertical
+      ? "rounded-2xl border border-zinc-200/80 bg-white/90 p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900/90"
+      : "rounded-full border border-zinc-200/80 bg-white/90 p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900/90";
+
   const containerClass = vertical
-    ? "relative inline-flex flex-col items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/90 p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900/90"
-    : "relative inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white/90 p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900/90";
+    ? `relative inline-flex flex-col items-center gap-1 ${shellChrome}`
+    : `relative inline-flex items-center gap-1 ${shellChrome}`;
 
   const hasMeasuredPill = pillRect !== null && pillRect.width > 0 && pillRect.height > 0;
 
@@ -81,6 +89,7 @@ export default function EditorToolPalette({
       {hasMeasuredPill && (
         <span
           aria-hidden="true"
+          data-palette-pill
           className={`pointer-events-none absolute rounded-full shadow-sm transition-[left,top,width,height] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${activeClassName}`}
           style={{
             left: `${pillRect.left}px`,

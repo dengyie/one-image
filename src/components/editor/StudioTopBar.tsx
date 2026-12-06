@@ -128,22 +128,27 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
     : []
 
   return (
-    <header className="fixed top-3 inset-x-3 sm:inset-x-4 z-40 pointer-events-none flex justify-center select-none">
+    <header className="fixed top-3 inset-x-3 sm:inset-x-4 z-[45] pointer-events-none flex justify-center select-none">
       <LiquidGlass
         variant="capsule"
         intensity="regular"
+        padding="none"
         interactive={false}
         overflowVisible
-        className={`pointer-events-auto px-2.5 sm:px-3.5 py-1.5 text-xs ${
+        className={`pointer-events-auto px-2 sm:px-3.5 py-1.5 text-xs ${
           hasImage ? 'w-full max-w-[1440px]' : 'w-full max-w-5xl'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 w-full">
+        <div className="flex items-center justify-between gap-1 sm:gap-2 w-full">
           {/* Left: Brand & Active Image Metadata */}
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <img src="/logo.png" alt="OneImage" className="w-6 h-6 rounded-lg shadow-xs" />
-              <span className="font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm">
+              <span
+                className={`font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm ${
+                  hasImage ? 'hidden sm:inline' : ''
+                }`}
+              >
                 OneImage
               </span>
             </div>
@@ -227,7 +232,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                     onClick={onUndo}
                     disabled={!canUndo}
                     aria-label="撤销"
-                    className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-700 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-w-8 min-h-8 sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-700 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <UiIcon name="undo" size={15} />
                   </button>
@@ -238,7 +243,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                     onClick={onRedo}
                     disabled={!canRedo}
                     aria-label="重做"
-                    className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-700 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-w-8 min-h-8 sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-700 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <UiIcon name="redo" size={15} />
                   </button>
@@ -268,9 +273,22 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                   onTouchStart={onCompareStart}
                   onTouchEnd={onCompareEnd}
                   onTouchCancel={onCompareEnd}
+                  onKeyDown={(e) => {
+                    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                      e.preventDefault()
+                      onCompareStart?.()
+                    }
+                  }}
+                  onKeyUp={(e) => {
+                    if (e.key === ' ' || e.key === 'Enter') {
+                      e.preventDefault()
+                      onCompareEnd?.()
+                    }
+                  }}
+                  onBlur={onCompareEnd}
                   aria-label="按住对比原图"
                   aria-pressed={isComparingOriginal}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isComparingOriginal
                       ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 shadow-inner'
                       : 'bg-zinc-200/60 dark:bg-zinc-800/70 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-transparent'
@@ -356,7 +374,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               }}
               aria-label={resolvedTheme === 'dark' ? '切换到白天主题' : '切换到夜晚主题'}
               title={resolvedTheme === 'dark' ? '切换到白天主题' : '切换到夜晚主题'}
-              className="sm:hidden inline-flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="sm:hidden min-w-8 min-h-8 inline-flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <UiIcon
                 name={resolvedTheme === 'dark' ? 'sun' : 'moon'}
@@ -409,7 +427,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                 type="button"
                 onClick={onOpenMobileSheet}
                 aria-label="更多功能"
-                className="sm:hidden inline-flex p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 transition-colors"
+                className="sm:hidden min-w-8 min-h-8 inline-flex items-center justify-center p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 transition-colors"
               >
                 <UiIcon name="more-horizontal" size={16} />
               </button>
@@ -421,7 +439,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                   type="button"
                   onClick={onQuickExport}
                   disabled={isProcessing}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-l-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-xs shadow-sm shadow-emerald-500/20 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-l-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-xs shadow-sm shadow-emerald-500/20 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   {isProcessing ? (
                     <span className="animate-spin inline-flex">

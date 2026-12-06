@@ -24,17 +24,20 @@ describe('theme preference & day/night resolution', () => {
     expect(resolveThemeMode('light', false, 2)).toBe('light')
   })
 
-  it('follows system color scheme and day/night hours (19:00–06:59 night) when preference is auto', () => {
+  it('follows day/night hours deterministically (07:00–18:59 day, 19:00–06:59 night) and falls back to OS when hour omitted', () => {
     expect(isNightHour(6)).toBe(true)
     expect(isNightHour(7)).toBe(false)
     expect(isNightHour(18)).toBe(false)
     expect(isNightHour(19)).toBe(true)
 
     expect(resolveThemeMode('auto', false, 10)).toBe('light')
+    expect(resolveThemeMode('auto', true, 10)).toBe('light')
     expect(resolveThemeMode('auto', false, 21)).toBe('dark')
-    expect(resolveThemeMode('auto', true, 10)).toBe('dark')
+    expect(resolveThemeMode('auto', true, 21)).toBe('dark')
     expect(resolveThemeMode(null, false, 14)).toBe('light')
-    expect(resolveThemeMode(null, false, 2)).toBe('dark')
+    expect(resolveThemeMode(null, true, 2)).toBe('dark')
+    expect(resolveThemeMode('auto', true)).toBe('dark')
+    expect(resolveThemeMode('auto', false)).toBe('light')
   })
 
   it('exports aligned Day/Night meta theme-color constants', () => {

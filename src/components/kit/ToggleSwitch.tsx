@@ -5,6 +5,7 @@ export interface ToggleSwitchProps {
   checked: boolean;
   onChange?: (checked: boolean) => void;
   label?: string;
+  ariaLabel?: string;
   description?: string;
   disabled?: boolean;
   size?: "sm" | "md";
@@ -15,6 +16,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   checked,
   onChange,
   label,
+  ariaLabel,
   description,
   disabled = false,
   size = "md",
@@ -22,14 +24,14 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
 }) => {
   const track = size === "sm" ? "h-4 w-8" : "h-5 w-9";
   const knob = size === "sm" ? "h-3 w-3" : "h-4 w-4";
-  const shift = size === "sm" ? "translate-x-4" : "translate-x-4";
+  const shift = "translate-x-[18px]";
 
   const control = (
     <button
       type="button"
       role="switch"
       aria-checked={checked ? "true" : "false"}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       disabled={disabled}
       onClick={() => onChange?.(!checked)}
       className={`relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 ${

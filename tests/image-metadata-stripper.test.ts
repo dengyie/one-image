@@ -186,6 +186,29 @@ describe('stripImageMetadata', () => {
     expect(cleaned.changed).toBe(true)
   })
 
+  it('strips multi-segment JPEG APP11 C2PA continuation chunks cleanly', async () => {
+    const assertion = 'Created by Google Generative AI'
+    const app11First = concat(encoder.encode('JP'), encoder.encode('\x00\x01\x00\x01jumb'), new Uint8Array([0x78, assertion.length]))
+    const app11Cont = concat(new Uint8Array([0x00]), encoder.encode('JP'), encoder.encode(assertion))
+    const seg = (marker: number, payload: Uint8Array) =>
+      concat(new Uint8Array([0xff, marker, ((payload.length + 2) >> 8) & 0xff, (payload.length + 2) & 0xff]), payload)
+    const original = concat(
+      new Uint8Array([0xff, 0xd8]),
+      seg(0xeb, app11First),
+      seg(0xeb, app11Cont),
+      new Uint8Array([0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0, 0x11, 0x22, 0xff, 0xd9]),
+    )
+    const cleaned = await stripImageMetadata(blobFromBytes(original, 'image/jpeg'))
+    const output = await bytes(cleaned.blob)
+    expect(cleaned.removed).toContain('C2PA')
+    expect(includes(output, 'jumb')).toBe(false)
+    expect(includes(output, assertion)).toBe(false)
+    const { scanMetadataSignals } = await import('../server/image-signals')
+    const after = scanMetadataSignals(output)
+    expect(after?.signals.some((s) => s.kind === 'C2PA')).toBe(false)
+    expect(after?.selfDeclared).toEqual([])
+  })
+
   it('rejects unsupported formats and truncated containers', async () => {
     await expect(stripImageMetadata(blobFromBytes(new Uint8Array([1, 2, 3]), 'image/avif'))).rejects.toThrow(/不支持/)
     await expect(stripImageMetadata(blobFromBytes(new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg'))).rejects.toThrow(/截断|不完整/)

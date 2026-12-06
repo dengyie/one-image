@@ -165,13 +165,24 @@ async function main(): Promise<void> {
     app.log.info({ signal }, 'shutting down OneImage server')
     try {
       await app.close()
-      appDb.close()
-      // The forked LaMa workers hold the event loop open through their IPC
-      // channels; without this the graceful path hangs until SIGKILL.
-      disposeLamaPools()
     } catch (error) {
       app.log.error({ err: error }, 'OneImage server shutdown failed')
       process.exitCode = 1
+    } finally {
+      try {
+        appDb.close()
+      } catch (error) {
+        app.log.error({ err: error }, 'OneImage SQLite shutdown failed')
+        process.exitCode = 1
+      }
+      // The forked LaMa workers hold the event loop open through their IPC
+      // channels; without this the graceful path hangs until SIGKILL.
+      try {
+        disposeLamaPools()
+      } catch (error) {
+        app.log.error({ err: error }, 'OneImage worker pool shutdown failed')
+        process.exitCode = 1
+      }
     }
   }
   process.once('SIGTERM', () => { void shutdown('SIGTERM') })
@@ -194,13 +205,13 @@ async function main(): Promise<void> {
   if (lamaModelPath && (prewarmPolicy.includes('both') || prewarmPolicy.includes('lama'))) {
     void prewarmLama({ modelPath: lamaModelPath }, 3).then((warmed) => {
       app.log.info({ warmed }, 'lama prewarm finished')
-      if (!warmed) maintainInpaintWarm({ modelPath: lamaModelPath, kind: 'lama' }, { log })
+      maintainInpaintWarm({ modelPath: lamaModelPath, kind: 'lama' }, { log })
     })
   }
   if (miganModelPath && (prewarmPolicy.includes('both') || prewarmPolicy.includes('migan'))) {
     void prewarmMigan({ modelPath: miganModelPath }, 3).then((warmed) => {
       app.log.info({ warmed }, 'migan prewarm finished')
-      if (!warmed) maintainInpaintWarm({ modelPath: miganModelPath, kind: 'migan' }, { log })
+      maintainInpaintWarm({ modelPath: miganModelPath, kind: 'migan' }, { log })
     })
   }
 }

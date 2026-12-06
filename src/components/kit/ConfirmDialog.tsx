@@ -1,8 +1,9 @@
 // Source: awesome-ui llms.txt #39
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { UiIcon } from "./UiIcon";
 import { useEscapeHandler } from "../../application/escape-stack";
 import { usePresence } from "../../application/use-presence";
+import { useDialogFocus } from "../../application/use-dialog-focus";
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -22,21 +23,21 @@ export interface ConfirmDialogProps {
 
 const TONE_META = {
   danger: {
-    chip: "bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400",
+    chip: "bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400",
     button:
-      "bg-red-600 hover:bg-red-500 focus-visible:ring-red-500",
+      "bg-rose-600 hover:bg-rose-500 text-white focus-visible:ring-rose-500",
     icon: "alert-triangle" as const,
   },
   warning: {
-    chip: "bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400",
+    chip: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400",
     button:
-      "bg-amber-500 hover:bg-amber-400 focus-visible:ring-amber-500",
+      "bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold focus-visible:ring-amber-500",
     icon: "alert-triangle" as const,
   },
   default: {
     chip: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400",
     button:
-      "bg-emerald-600 hover:bg-emerald-500 focus-visible:ring-emerald-500",
+      "bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 focus-visible:ring-emerald-500",
     icon: "info" as const,
   },
 };
@@ -55,6 +56,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   className = "",
 }) => {
   const [typed, setTyped] = useState("");
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const { mounted, exiting } = usePresence(isOpen, 140);
 
@@ -64,6 +66,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   }, [isOpen]);
 
   useEscapeHandler(isOpen && !loading, () => onCancel?.());
+  useDialogFocus(isOpen, panelRef);
 
   if (!mounted) return null;
 
@@ -73,6 +76,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div
+      data-confirm-dialog="true"
       className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm`}
       role="dialog"
       aria-modal="true"
@@ -80,6 +84,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       onClick={() => isOpen && !loading && onCancel?.()}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-2xl ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -124,7 +130,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             onClick={() => canConfirm && onConfirm?.()}
             disabled={!canConfirm}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${meta.button}`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${meta.button}`}
           >
             {loading && <UiIcon name="loader" size={12} className="animate-spin" />}
             {confirmText}

@@ -132,6 +132,9 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   const [pickingReference, setPickingReference] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
+  const refSeqRef = useRef(0)
   const selectionRef = useRef({ providerId: '', model: '' })
   selectionRef.current = { providerId, model }
 
@@ -178,6 +181,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     if (!isOpen) {
       abortRef.current?.abort()
       abortRef.current = null
+      refSeqRef.current += 1
       setReference(null)
       setPickingReference(false)
       setLoading(false)
@@ -231,7 +235,11 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
       const nextDefault = next.modelInfos.find((m) => m.id === next.defaultModel) ?? next.modelInfos[0]
       setModel(nextDefault.id)
       setSize('')
-      if (!nextDefault.edit) setReference(null)
+      if (!nextDefault.edit) {
+        refSeqRef.current += 1
+        setPickingReference(false)
+        setReference(null)
+      }
     }
   }
 
@@ -239,19 +247,27 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setModel(next)
     const nextInfo = provider?.modelInfos.find((m) => m.id === next)
     setSize((prev) => (prev && nextInfo?.sizes.includes(prev) ? prev : ''))
-    if (!nextInfo?.edit) setReference(null)
+    if (!nextInfo?.edit) {
+      refSeqRef.current += 1
+      setPickingReference(false)
+      setReference(null)
+    }
   }
 
   const acceptReference = async (source: ReferenceSource) => {
+    const seq = ++refSeqRef.current
     setPickingReference(true)
     setError(null)
     try {
-      setReference(await prepareReferenceImage(source))
+      const prepared = await prepareReferenceImage(source)
+      if (refSeqRef.current !== seq || !isOpenRef.current) return
+      setReference(prepared)
     } catch (err: unknown) {
+      if (refSeqRef.current !== seq || !isOpenRef.current) return
       setReference(null)
       setError(err instanceof Error ? err.message : '参考图处理失败')
     } finally {
-      setPickingReference(false)
+      if (refSeqRef.current === seq) setPickingReference(false)
     }
   }
 
@@ -291,6 +307,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
   }
 
   const handleGenerate = async (overrideModel?: string) => {
+    if (loading) return
     const targetModelId = overrideModel ?? model
     const targetInfo = provider?.modelInfos.find((m) => m.id === targetModelId)
     if (!provider || !targetInfo) return
@@ -326,8 +343,10 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
       },
       { signal: controller.signal },
     )
+    if (abortRef.current !== controller) return
     abortRef.current = null
     setLoading(false)
+    if (controller.signal.aborted || !isOpenRef.current) return
     refreshQuota()
     if (!result.ok || !result.data) {
       if (result.needsAuth) {
@@ -342,7 +361,13 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
     setLastTimedOut(false)
     setRecentPrompts(saveRecentPrompt(cleanPrompt))
     if (result.data.revisedPrompt) setRevised(result.data.revisedPrompt)
-    const files = result.data.images.map((image, index) => base64ToFile(image, index))
+    let files: File[]
+    try {
+      files = result.data.images.map((image, index) => base64ToFile(image, index))
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '生成图片解码失败，请重试')
+      return
+    }
     if (files.length === 0) {
       setError('上游没有返回图片')
       return
@@ -616,8 +641,8 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
 
             {/* Style Chips + Prompt Inspirations (#9) + Recent Prompts + ChatPromptInput (#1) */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">画面提示词</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400 shrink-0">画面提示词</span>
                 <div className="flex flex-wrap items-center gap-1">
                   {STYLE_MODIFIERS.map((mod) => {
                     const active = prompt.includes(mod.token)

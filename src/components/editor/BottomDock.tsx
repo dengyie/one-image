@@ -242,19 +242,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       <LiquidGlass
         variant="capsule"
         intensity="regular"
+        padding="none"
         interactive
         glareOpacity={0.16}
         overflowVisible
         className="pointer-events-auto max-w-full px-1.5 py-1.5"
       >
         <EditorToolPalette
+          bare
           tools={paletteTools}
           activeId={activeTool === 'none' ? null : activeTool}
           onSelect={(id) => {
             const next = id as ActiveTool
             onToolSelect(activeTool === next ? 'none' : next)
           }}
-          className="border-0 bg-transparent dark:bg-transparent shadow-none p-0 overflow-x-auto max-w-full"
+          className="overflow-x-auto max-w-full"
         />
       </LiquidGlass>
     </div>

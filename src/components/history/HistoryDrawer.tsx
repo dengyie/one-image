@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react'
 import { formatBytes } from '../../domain/format'
 import { formatRelativeTime } from '../../application/format-time'
-import type { LocalHistoryItem } from '../../infrastructure/history-storage'
+import type { LocalHistoryItem, LocalHistorySummary } from '../../infrastructure/history-storage'
 import type { CloudProject, SafeUser } from '../../infrastructure/auth-client'
 import { UiIcon } from '../ui/UiIcon'
 import { ConfirmDialog, EmptyStateStarter, SearchInput, SideDrawer, Tabs, Tag } from '../kit'
+
+export type LocalHistoryRecord = LocalHistorySummary & { originalBlob?: Blob }
 
 export interface UnifiedHistoryItem {
   id: string
@@ -16,20 +18,20 @@ export interface UnifiedHistoryItem {
   thumbnail: string
   updatedAt: number
   originalBlob?: Blob
-  localItem?: LocalHistoryItem
+  localItem?: LocalHistoryRecord
   cloudItem?: CloudProject
 }
 
 interface HistoryDrawerProps {
   isOpen: boolean
   user: SafeUser | null
-  localItems: LocalHistoryItem[]
+  localItems: LocalHistoryRecord[]
   cloudItems: CloudProject[]
   storageBytes: number
   onClose: () => void
   onRestoreItem: (item: UnifiedHistoryItem) => void
   onExportItem: (item: UnifiedHistoryItem) => void
-  onSyncToCloud: (item: LocalHistoryItem) => void
+  onSyncToCloud: (item: LocalHistoryRecord) => void
   onDeleteItem: (item: UnifiedHistoryItem) => void
   onClearAllLocal: () => void
   onOpenAuth: () => void

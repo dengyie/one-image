@@ -108,7 +108,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({
   if (toasts.length === 0) return null;
   return (
     <div
-      className={`fixed bottom-4 right-4 z-[70] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] ${className}`}
+      className={`fixed top-16 sm:top-auto sm:bottom-5 right-4 z-[70] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] ${className}`}
       aria-live="polite"
     >
       {toasts.map((t) => (

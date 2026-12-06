@@ -88,18 +88,18 @@ export const CompressSubToolbar: React.FC<CompressSubToolbarProps> = ({
 
       {/* Bottom toggles: Metadata (#67 ToggleSwitch) & Provenance Check */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/80 dark:border-zinc-800 pt-2 text-[11px]">
-        <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2 cursor-pointer">
           <ToggleSwitch
             size="sm"
             checked={stripMetadata}
             onChange={onToggleStripMetadata}
-            label="抹除 EXIF / GPS 隐私元数据"
+            ariaLabel="抹除 EXIF / GPS 隐私元数据"
           />
-          <span className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-300">
+          <span className="inline-flex items-center gap-1 text-zinc-700 dark:text-zinc-200">
             <UiIcon name="shield-check" size={13} className="text-emerald-600 dark:text-emerald-400" />
             <span>抹除 EXIF / GPS</span>
           </span>
-        </div>
+        </label>
 
         <button
           type="button"

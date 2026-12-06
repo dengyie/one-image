@@ -46,7 +46,7 @@ export const FormField: React.FC<FormFieldProps> = ({
       ) : null}
       {label}
       {optional ? (
-        <span className="text-xs font-normal text-zinc-400">（可选）</span>
+        <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">（可选）</span>
       ) : null}
     </label>
     {children}
@@ -56,15 +56,15 @@ export const FormField: React.FC<FormFieldProps> = ({
         {error}
       </p>
     ) : hint ? (
-      <p className="text-xs text-zinc-400">{hint}</p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>
     ) : null}
     {counter ? (
-      <p className="self-end text-xs tabular-nums text-zinc-400">
+      <p className="self-end text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
         {counter.value}/{counter.max}
       </p>
     ) : null}
     {helperFooter ? (
-      <p className="text-xs text-zinc-400">{helperFooter}</p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">{helperFooter}</p>
     ) : null}
   </div>
 );

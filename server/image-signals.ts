@@ -107,6 +107,7 @@ function containsAscii(payload: Uint8Array, text: string): boolean {
 const MAX_CANDIDATE_BYTES = 262_144
 const MAX_CANDIDATES = 8_192
 const MAX_SCANNED_BYTES = 4 * 1024 * 1024
+const utf8Decoder = new TextDecoder()
 
 function collectSelfDeclared(payload: Uint8Array, location: string, into: Map<string, SelfDeclaredSignal>): void {
   let candidates = 0
@@ -140,9 +141,11 @@ function collectSelfDeclared(payload: Uint8Array, location: string, into: Map<st
       }
     }
     if (length < 8 || length > MAX_CANDIDATE_BYTES || pos + length > payload.length) continue
-    if (scanned + length > MAX_SCANNED_BYTES) continue
+    candidates += 1
     let printable = true
     for (let k = pos; k < pos + length; k++) {
+      scanned += 1
+      if (scanned > MAX_SCANNED_BYTES) return
       const b = payload[k]!
       if (b < 0x20 || b > 0x7e) {
         printable = false
@@ -150,9 +153,7 @@ function collectSelfDeclared(payload: Uint8Array, location: string, into: Map<st
       }
     }
     if (!printable) continue
-    candidates += 1
-    scanned += length
-    const text = new TextDecoder().decode(payload.subarray(pos, pos + length))
+    const text = utf8Decoder.decode(payload.subarray(pos, pos + length))
     const lower = text.toLowerCase()
     for (const pattern of SELF_DECLARED_PATTERNS) {
       if (lower.includes(pattern) && !into.has(text)) {

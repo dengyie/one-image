@@ -60,7 +60,7 @@ import {
 import { REFERENCE_MAX_EDGE, prepareReferenceImage, type ReferenceSource } from './application/imagegen-input'
 import { captionImage, fetchImagegenCapabilities } from './infrastructure/imagegen-client'
 import { isProvenanceDetected } from './infrastructure/provenance-client'
-import type { UnifiedHistoryItem } from './components/history/HistoryDrawer'
+import type { LocalHistoryRecord, UnifiedHistoryItem } from './components/history/HistoryDrawer'
 import {
   fetchCurrentUser,
   logoutUser,
@@ -71,11 +71,12 @@ import {
   type CloudProject,
 } from './infrastructure/auth-client'
 import {
-  listLocalHistory,
+  getLocalHistory,
+  listLocalHistorySummaries,
   saveLocalHistory,
   deleteLocalHistory,
   clearAllLocalHistory,
-  type LocalHistoryItem,
+  type LocalHistorySummary,
 } from './infrastructure/history-storage'
 import type { MarkupMode } from './components/editor/SubToolbars/MarkupSubToolbar'
 import type { MosaicType, MosaicShape } from './components/editor/SubToolbars/MosaicSubToolbar'
@@ -201,8 +202,10 @@ export function App() {
   const [regenSeed, setRegenSeed] = useState<{ prompt: string; nonce: number } | null>(null)
 
   // History & Storage State
-  const [localHistoryItems, setLocalHistoryItems] = useState<LocalHistoryItem[]>([])
+  const [localHistoryItems, setLocalHistoryItems] = useState<LocalHistorySummary[]>([])
   const [cloudProjects, setCloudProjects] = useState<CloudProject[]>([])
+  const docEpochRef = useRef(0)
+  const openImagesRef = useRef<OpenImageItem[]>([])
 
   // Cleanup decoded bitmap on unmount
   useEffect(() => {
@@ -271,6 +274,14 @@ export function App() {
   const activeRootIdRef = useRef<string | null>(null)
   const [activeRootId, setActiveRootId] = useState<string | null>(null)
   const [openImages, setOpenImages] = useState<OpenImageItem[]>([])
+  openImagesRef.current = openImages
+  useEffect(() => {
+    return () => {
+      for (const img of openImagesRef.current) {
+        URL.revokeObjectURL(img.url)
+      }
+    }
+  }, [])
   const switchActiveRoot = useCallback((id: string | null) => {
     activeRootIdRef.current = id
     setActiveRootId(id)
@@ -321,9 +332,19 @@ export function App() {
   )
 
   useEffect(() => {
-    const onResize = () => setViewportTick((t) => t + 1)
+    let rafId = 0
+    const onResize = () => {
+      if (rafId !== 0) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        setViewportTick((t) => t + 1)
+      })
+    }
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      if (rafId !== 0) window.cancelAnimationFrame(rafId)
+    }
   }, [])
 
   // Check current user session on load
@@ -346,7 +367,7 @@ export function App() {
   // Refresh local & cloud history
   const refreshHistory = useCallback(async () => {
     try {
-      const locals = await listLocalHistory()
+      const locals = await listLocalHistorySummaries()
       setLocalHistoryItems(locals)
     } catch (err: unknown) {
       console.warn('Load local history failed:', err)
@@ -490,7 +511,7 @@ export function App() {
     currentDraftIdRef,
     showToast,
     onSaved: useCallback(() => {
-      void listLocalHistory().then(setLocalHistoryItems)
+      void listLocalHistorySummaries().then(setLocalHistoryItems)
     }, []),
   })
 
@@ -505,6 +526,7 @@ export function App() {
         decode: decodeEditorSource,
         getSession: () => sessionRef.current,
         install: (snapshot, decoded) => {
+          docEpochRef.current += 1
           setFile(snapshot.file)
           setDecodedSource(decoded)
           currentDraftIdRef.current = snapshot.docId
@@ -533,8 +555,8 @@ export function App() {
     async (nextFile: File) => {
       // Same gate as list switching: a paste mid-erase would become the active
       // session and the running result would chain into the NEW image's tree.
-      if (isSmartErasing) {
-        showToast('正在执行智能清理，请等待完成后再载入新图片', 'info')
+      if (isSmartErasing || isOneClickCleaning) {
+        showToast(isOneClickCleaning ? '正在执行一键去水印，请等待完成后再载入新图片' : '正在执行智能清理，请等待完成后再载入新图片', 'info')
         return
       }
       const validation = validateImageFile(nextFile)
@@ -550,22 +572,24 @@ export function App() {
       }
 
       setErrorMessage(null)
-      const prevRootId = activeRootIdRef.current
       const rootId = createDraftId()
       beginSwitchHint('open')
-      switchActiveRoot(rootId)
       let dims = { width: 0, height: 0 }
-      const opened = await documentSwitcher.openStandaloneDocument(nextFile, (decoded) => {
-        setRootOriginal(rootId, decoded)
-        dims = { width: decoded.width, height: decoded.height }
-        return {
-          docId: rootId,
-          file: nextFile,
-          state: createEditorState(decoded.width, decoded.height),
-        }
-      })
+      const opened = await documentSwitcher.openStandaloneDocument(
+        nextFile,
+        (decoded) => {
+          setRootOriginal(rootId, decoded)
+          dims = { width: decoded.width, height: decoded.height }
+          return {
+            docId: rootId,
+            file: nextFile,
+            state: createEditorState(decoded.width, decoded.height),
+          }
+        },
+        'load',
+        () => switchActiveRoot(rootId),
+      )
       if (!opened) {
-        switchActiveRoot(prevRootId)
         return
       }
       setOpenImages((prev) => [
@@ -574,7 +598,7 @@ export function App() {
       ])
       showToast(`已载入 ${nextFile.name}，完全在本地处理`, 'success')
     },
-    [documentSwitcher, showToast, setRootOriginal, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing]
+    [documentSwitcher, showToast, setRootOriginal, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing, isOneClickCleaning]
   )
 
   // Crop drag output: visible immediately, not yet an undoable step.
@@ -761,7 +785,7 @@ export function App() {
   // thread) — encode the 2400px preview and scale by pixel count instead; the
   // panel presents this as an estimate.
   useEffect(() => {
-    if (!decodedSource || !currentState || !file) {
+    if (activeTool !== 'compress' || !decodedSource || !currentState || !file) {
       setEstimatedBytes(null)
       return
     }
@@ -797,21 +821,24 @@ export function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [decodedSource, currentState, file, outputMime, quality, factory, stripMetadata])
+  }, [activeTool, decodedSource, currentState, file, outputMime, quality, factory, stripMetadata])
 
   // Provenance AI Signal Check
   const handleCheckProvenance = useCallback(async () => {
     if (!file || !decodedSource || !currentState) return
+    const startEpoch = docEpochRef.current
     setIsCheckingProvenance(true)
     try {
       const { blob } = await exportImage('image/jpeg', 92)
       const input = createProvenanceInput(blob, file.name)
       const result = await checkProvenance(input)
+      if (docEpochRef.current !== startEpoch) return
       const detected = isProvenanceDetected(result)
       setProvenanceResult({ detected, note: describeProvenanceResult(result, { reencoded: true }) })
       setProvenanceResultDetail(result)
       showToast(detected ? '检出 AI 来源信号' : '未检出 AI 信号', detected ? 'info' : 'success')
     } catch (err) {
+      if (docEpochRef.current !== startEpoch) return
       console.error('Provenance check failed:', err)
       showToast('来源检测失败，服务可能未开启', 'error')
     } finally {
@@ -884,7 +911,7 @@ export function App() {
     (rootId: string) => {
       // Switching mid-erase would let the result chain onto (or wipe masks of)
       // an image the user is no longer looking at.
-      if (isSmartErasing) return
+      if (isSmartErasing || isOneClickCleaning) return
       if (rootId === activeRootIdRef.current) return
       const target = imageSessionsRef.current.get(rootId)
       if (!target) return
@@ -895,21 +922,14 @@ export function App() {
           rootId,
         ),
       )
-      switchActiveRoot(rootId)
-      void documentSwitcher.applySession(target).then(() => {
-        // A silently aborted switch (an edit landed during the decode) leaves
-        // the previous document visible — follow the session, not the click.
-        if (sessionRef.current !== target) {
-          switchActiveRoot(findRootIdForSession(imageSessionsRef.current, sessionRef.current))
-        }
-      })
+      void documentSwitcher.applySession(target, () => switchActiveRoot(rootId))
     },
-    [documentSwitcher, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing]
+    [documentSwitcher, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing, isOneClickCleaning]
   )
 
   const handleCloseImage = useCallback(
     (rootId: string) => {
-      if (isSmartErasing) return
+      if (isSmartErasing || isOneClickCleaning) return
       const entry = openImages.find((img) => img.rootId === rootId)
       if (!entry) return
       flushPendingPersist()
@@ -928,17 +948,12 @@ export function App() {
             next.rootId,
           ),
         )
-      }
-      switchActiveRoot(next?.rootId ?? null)
-      if (next) {
         const target = imageSessionsRef.current.get(next.rootId)!
-        void documentSwitcher.applySession(target).then(() => {
-          if (sessionRef.current !== target) {
-            switchActiveRoot(findRootIdForSession(imageSessionsRef.current, sessionRef.current))
-          }
-        })
+        void documentSwitcher.applySession(target, () => switchActiveRoot(next.rootId))
       } else {
         // Last image closed: back to the landing screen.
+        docEpochRef.current += 1
+        switchActiveRoot(null)
         rootOriginalMap.current.clear()
         sessionRef.current = EMPTY_SESSION
         setSession(EMPTY_SESSION)
@@ -946,7 +961,7 @@ export function App() {
         setDecodedSource(null)
       }
     },
-    [openImages, documentSwitcher, switchActiveRoot, beginSwitchHint, flushPendingPersist, isSmartErasing]
+    [openImages, documentSwitcher, switchActiveRoot, beginSwitchHint, flushPendingPersist, isSmartErasing, isOneClickCleaning]
   )
 
   // Watermark erase: bake the current state at full resolution, run the filler
@@ -1095,6 +1110,7 @@ export function App() {
   const handleCheckProvenanceTarget = useCallback(
     async (target: 'current' | 'original') => {
       if (!file) return
+      const startEpoch = docEpochRef.current
       setIsCheckingProvenance(true)
       setProvenanceError(null)
       try {
@@ -1110,6 +1126,7 @@ export function App() {
         }
         const input = createProvenanceInput(blob, filename)
         const result = await checkProvenance(input)
+        if (docEpochRef.current !== startEpoch) return
         setProvenanceResultDetail(result)
         const detected = isProvenanceDetected(result)
         setProvenanceResult({ detected, note: describeProvenanceResult(result, { reencoded: target !== 'original' }) })
@@ -1118,12 +1135,13 @@ export function App() {
           detected ? 'info' : 'success'
         )
       } catch (err: unknown) {
+        if (docEpochRef.current !== startEpoch) return
         console.error('Provenance check failed:', err)
         const msg = err instanceof Error ? err.message : '来源检测服务响应异常'
         setProvenanceError(msg)
         showToast(`检测失败: ${msg}`, 'error')
       } finally {
-        setIsCheckingProvenance(false)
+        if (docEpochRef.current === startEpoch) setIsCheckingProvenance(false)
       }
     },
     [file, decodedSource, currentState, exportImage, showToast]
@@ -1135,10 +1153,11 @@ export function App() {
   // report points at the manual 换源重绘 instead of promising removal.
   const handleOneClickCleanWatermark = useCallback(async () => {
     if (!file) return
-    if (isSmartErasing) {
-      showToast('正在执行智能修复，请等待完成后再使用一键去水印', 'info')
+    if (isSmartErasing || isOneClickCleaning) {
+      showToast('正在执行清理任务，请等待完成后再试', 'info')
       return
     }
+    const startEpoch = docEpochRef.current
     setIsOneClickCleaning(true)
     setProvenanceError(null)
     try {
@@ -1152,12 +1171,14 @@ export function App() {
       for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
         try {
           if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500))
+          if (docEpochRef.current !== startEpoch) return
           result = await checkProvenance(createProvenanceInput(file, file.name))
         } catch (err: unknown) {
           console.error(`One-click provenance scan failed (attempt ${attempt + 1}):`, err)
           if (attempt === 1) scanFailed = true
         }
       }
+      if (docEpochRef.current !== startEpoch) return
       if (result) {
         setProvenanceResultDetail(result)
         const upstreamSynthid = result.evidence.some((e) => e.signal === 'synthid' && e.outcome === 'detected')
@@ -1165,6 +1186,7 @@ export function App() {
         geminiSignal = upstreamSynthid || declared
       }
       const cleaned = await buildCleanedFile()
+      if (docEpochRef.current !== startEpoch) return
       const opened = await openCleanedDocument(cleaned)
       if (!opened) return
       const scanNote = scanFailed ? '来源检测不可用；' : ''
@@ -1187,30 +1209,34 @@ export function App() {
         )
       }
     } catch (err: unknown) {
+      if (docEpochRef.current !== startEpoch) return
       const message = err instanceof Error ? err.message : String(err)
       showToast(`一键去水印失败：${message}`, 'error')
     } finally {
       setIsOneClickCleaning(false)
     }
-  }, [file, isSmartErasing, buildCleanedFile, openCleanedDocument, showToast])
+  }, [file, isSmartErasing, isOneClickCleaning, buildCleanedFile, openCleanedDocument, showToast])
 
   // Restoring a local draft is a document switch, so it joins the undo tree:
   // the image that was open stays one undo away.
   const restoreLocalDraft = useCallback(
-    async (local: LocalHistoryItem) => {
-      if (isSmartErasing) {
-        showToast('正在执行智能清理，请等待完成后再恢复草稿', 'info')
+    async (local: LocalHistoryRecord) => {
+      if (isSmartErasing || isOneClickCleaning) {
+        showToast(isOneClickCleaning ? '正在执行一键去水印，请等待完成后再恢复草稿' : '正在执行智能清理，请等待完成后再恢复草稿', 'info')
         return
       }
-      const restoredFile = new File([local.originalBlob], local.fileName, { type: local.mimeType })
       const alreadyListed = openImages.some((img) => img.rootId === local.id)
       if (!alreadyListed && openImages.length >= MAX_OPEN_IMAGES) {
         showToast(`工作集最多同时打开 ${MAX_OPEN_IMAGES} 张图片，请先在左侧列表移除部分图片`, 'info')
         return
       }
-      const prevRootId = activeRootIdRef.current
+      const blob = local.originalBlob ?? (await getLocalHistory(local.id))?.originalBlob
+      if (!blob) {
+        showToast('恢复草稿失败：本地原图缓存已失效', 'error')
+        return
+      }
+      const restoredFile = new File([blob], local.fileName, { type: local.mimeType })
       beginSwitchHint('open')
-      switchActiveRoot(local.id)
       let dims = { width: 0, height: 0 }
       const restored = await documentSwitcher.openStandaloneDocument(
         restoredFile,
@@ -1219,10 +1245,10 @@ export function App() {
           dims = { width: decoded.width, height: decoded.height }
           return { docId: local.id, file: restoredFile, state: local.editorState }
         },
-        'restore'
+        'restore',
+        () => switchActiveRoot(local.id),
       )
       if (!restored) {
-        switchActiveRoot(prevRootId)
         return
       }
       setOpenImages((prev) =>
@@ -1233,7 +1259,7 @@ export function App() {
       setShowHistoryDrawer(false)
       showToast(`已恢复草稿：${local.title}`, 'success')
     },
-    [documentSwitcher, showToast, setRootOriginal, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing]
+    [documentSwitcher, showToast, setRootOriginal, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing, isOneClickCleaning]
   )
 
   // Restore project from history item
@@ -1268,7 +1294,12 @@ export function App() {
       setIsProcessing(true)
       let decoded: DecodedSource | null = null
       try {
-        decoded = await decodeEditorSource(item.localItem.originalBlob)
+        const blobSrc = item.localItem.originalBlob ?? (await getLocalHistory(item.localItem.id))?.originalBlob
+        if (!blobSrc) {
+          showToast('快速导出失败：本地原图缓存已失效', 'error')
+          return
+        }
+        decoded = await decodeEditorSource(blobSrc)
         const blob = await exportEditor(decoded, item.localItem.editorState, factory, 'image/webp', 0.85)
         downloadBlob(blob, `${item.title}_exported.webp`)
         showToast(`已快速导出：${item.title}`, 'success')
@@ -1286,7 +1317,7 @@ export function App() {
 
   // Sync local item to user's cloud projects
   const handleSyncToCloud = useCallback(
-    async (localItem: LocalHistoryItem) => {
+    async (localItem: LocalHistoryRecord) => {
       if (!currentUser) {
         setShowAuthModal(true)
         showToast('请先登录账号以同步草稿至云端', 'info')
@@ -1305,13 +1336,16 @@ export function App() {
         })
 
         if (savedProject) {
-          const updated = await saveLocalHistory({
-            ...localItem,
-            isCloudSynced: true,
-            cloudId: savedProject.id,
-          })
-          if (updated === null) {
-            console.warn('Cloud sync succeeded but local linkage update failed')
+          const fullLocal = localItem.originalBlob ? { ...localItem, originalBlob: localItem.originalBlob } : await getLocalHistory(localItem.id)
+          if (fullLocal) {
+            const updated = await saveLocalHistory({
+              ...fullLocal,
+              isCloudSynced: true,
+              cloudId: savedProject.id,
+            })
+            if (updated === null) {
+              console.warn('Cloud sync succeeded but local linkage update failed')
+            }
           }
           await refreshHistory()
           showToast(`已同步「${localItem.title}」至云端项目`, 'success')
@@ -1396,10 +1430,11 @@ export function App() {
   // quota spend) stays a manual click in the modal — this handler only prepares.
   const handleOpenRegenerate = useCallback(async () => {
     if (!file) return
-    if (isSmartErasing) {
-      showToast('正在执行智能修复，请等待完成后再使用换源重绘', 'info')
+    if (isSmartErasing || isOneClickCleaning) {
+      showToast('正在执行清理任务，请等待完成后再使用换源重绘', 'info')
       return
     }
+    const startEpoch = docEpochRef.current
     setIsPreparingRegen(true)
     setRegenSeed(null)
     try {
@@ -1408,12 +1443,15 @@ export function App() {
         // The edited canvas is the honest subject: a crop or recolour must not
         // come back in the regenerated image as the uncropped original.
         const ref = await getCurrentReference().catch(() => null)
+        if (docEpochRef.current !== startEpoch) return
         const source: { blob: Promise<Blob>; mimeType: string } = ref ?? {
           blob: Promise.resolve(file),
           mimeType: file.type || 'image/png',
         }
         const prepared = await prepareReferenceImage(source)
+        if (docEpochRef.current !== startEpoch) return
         const result = await captionImage({ image: { mimeType: prepared.mimeType, base64: prepared.base64 }, timeoutMs: 45_000 })
+        if (docEpochRef.current !== startEpoch) return
         // Same sign-in gate as generate/caption inside the modal: hand the
         // anonymous visitor to the login modal instead of opening the gen
         // surface just to dead-end there.
@@ -1424,9 +1462,11 @@ export function App() {
         if (result.ok && result.data?.caption) caption = result.data.caption
         else showToast(`自动描述失败：${result.message ?? '未知原因'}；可手动描述画面后生成`, 'info')
       } catch (err: unknown) {
+        if (docEpochRef.current !== startEpoch) return
         console.error('Caption prefill failed:', err)
         showToast('自动描述失败；可手动描述画面后生成', 'info')
       }
+      if (docEpochRef.current !== startEpoch) return
       if (caption) {
         setRegenSeed({ prompt: caption, nonce: Date.now() })
         showToast('已根据当前画面生成描述。生成的是不带参考图的新图——可过官方检测，但画面是重绘而非原图。', 'info')
@@ -1435,7 +1475,7 @@ export function App() {
     } finally {
       setIsPreparingRegen(false)
     }
-  }, [file, isSmartErasing, getCurrentReference, showToast])
+  }, [file, isSmartErasing, isOneClickCleaning, getCurrentReference, showToast])
 
   // Total local cache size bytes
   const totalStorageBytes = useMemo(() => {
@@ -1586,8 +1626,8 @@ export function App() {
       },
       {
         id: 'theme-auto',
-        label: '自动跟随昼夜与系统',
-        hint: themePreference === 'auto' ? '已启用（07:00–19:00 自动切白天，其余切夜晚）' : '按系统外观与昼夜时段自动切换',
+        label: '自动按昼夜时段切换',
+        hint: themePreference === 'auto' ? '已启用（07:00–19:00 白天，其余夜晚）' : '按昼夜时段自动切换 (07:00–19:00 白天)',
         icon: 'monitor',
         group: '外观主题',
       },
@@ -1778,6 +1818,16 @@ export function App() {
         }`,
         icon: resolvedTheme === 'dark' ? 'sun' : 'moon',
       },
+      ...(themePreference !== 'auto'
+        ? [
+            {
+              id: 'theme-auto',
+              label: '恢复自动昼夜切换',
+              hint: '07:00–19:00 白天，其余夜晚',
+              icon: 'monitor' as const,
+            },
+          ]
+        : []),
       { id: 'command', label: '打开命令面板', icon: 'search' },
       { id: 'shortcuts', label: '快捷键速查', icon: 'keyboard' },
     ]
@@ -1801,7 +1851,7 @@ export function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
+        accept="image/jpeg,image/png,image/webp"
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0]
@@ -2033,7 +2083,6 @@ export function App() {
                 dimensions: { width: item.width, height: item.height },
                 thumbnail: item.thumbnail,
                 updatedAt: item.updatedAt,
-                originalBlob: item.originalBlob,
                 localItem: item,
               })
             }
@@ -2090,24 +2139,26 @@ export function App() {
                 if (!activeRootIdRef.current) {
                   const rootId = createDraftId()
                   beginSwitchHint('open')
-                  switchActiveRoot(rootId)
                   let dims = { width: 0, height: 0 }
-                  const opened = await documentSwitcher.openStandaloneDocument(genFile, (decoded) => {
-                    setRootOriginal(rootId, decoded)
-                    dims = { width: decoded.width, height: decoded.height }
-                    return {
-                      docId: rootId,
-                      file: genFile,
-                      state: createEditorState(decoded.width, decoded.height),
-                    }
-                  })
+                  const opened = await documentSwitcher.openStandaloneDocument(
+                    genFile,
+                    (decoded) => {
+                      setRootOriginal(rootId, decoded)
+                      dims = { width: decoded.width, height: decoded.height }
+                      return {
+                        docId: rootId,
+                        file: genFile,
+                        state: createEditorState(decoded.width, decoded.height),
+                      }
+                    },
+                    'load',
+                    () => switchActiveRoot(rootId),
+                  )
                   if (opened) {
                     setOpenImages((prev) => [
                       ...prev,
                       { rootId, name: genFile.name, size: genFile.size, url: URL.createObjectURL(genFile), ...dims },
                     ])
-                  } else {
-                    switchActiveRoot(null)
                   }
                 } else {
                   await documentSwitcher.openDocument(genFile, (decoded) => ({
@@ -2188,6 +2239,8 @@ export function App() {
             setShowHistoryDrawer(true)
           } else if (id === 'theme-cycle') {
             toggleDayNight()
+          } else if (id === 'theme-auto') {
+            setThemePreference('auto')
           } else if (id === 'command') {
             setShowCommandPalette(true)
           } else if (id === 'shortcuts') {

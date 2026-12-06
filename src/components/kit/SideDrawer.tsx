@@ -1,8 +1,9 @@
 // Source: awesome-ui llms.txt #46
-import React from "react";
+import React, { useRef } from "react";
 import { UiIcon } from "./UiIcon";
 import { useEscapeHandler } from "../../application/escape-stack";
 import { usePresence } from "../../application/use-presence";
+import { useDialogFocus } from "../../application/use-dialog-focus";
 
 export interface SideDrawerProps {
   isOpen: boolean;
@@ -35,9 +36,11 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   children,
   className = "",
 }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
   const { mounted, exiting } = usePresence(isOpen, 140);
 
   useEscapeHandler(isOpen, () => onClose?.());
+  useDialogFocus(isOpen, panelRef);
 
   if (!mounted) return null;
 
@@ -58,6 +61,8 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
         onClick={() => isOpen && onClose?.()}
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

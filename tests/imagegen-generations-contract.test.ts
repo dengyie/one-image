@@ -208,4 +208,74 @@ describe('openai-images generations contract', () => {
       generateImages(provider(), { model: 'gpt-image-2.5', prompt: 'p', n: 1 }, AbortSignal.timeout(5000), fetchImpl)
     ).rejects.toThrow('上游媒体链接拒绝访问（HTTP 401）')
   })
+
+  it('preserves partial successes when one multi-image media URL fails to download', async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/images/generations')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { url: 'https://cdn.example.com/ok.png' },
+              { url: 'https://cdn.example.com/fail.png' },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.endsWith('/ok.png')) {
+        return new Response(Buffer.from(B64, 'base64'), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        })
+      }
+      return new Response('Upstream error', { status: 502 })
+    }) as unknown as typeof fetch
+
+    const result = await generateImages(
+      provider(),
+      { model: 'gpt-image-2.5', prompt: 'p', n: 2 },
+      AbortSignal.timeout(5000),
+      fetchImpl,
+    )
+    expect(result.images).toHaveLength(1)
+    expect(result.failed).toBe(1)
+  })
+
+  it('follows 3xx redirects staying on configured mediaOrigin', async () => {
+    const meshProvider = provider({
+      baseUrl: 'http://10.144.144.32:3000/v1',
+      mediaOrigin: 'http://10.144.144.32:18000',
+    })
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/images/generations')) {
+        return new Response(
+          JSON.stringify({ data: [{ url: 'http://localhost:18000/v1/files/start.png' }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url === 'http://10.144.144.32:18000/v1/files/start.png') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: '/v1/files/final.png' },
+        })
+      }
+      if (url === 'http://10.144.144.32:18000/v1/files/final.png') {
+        return new Response(Buffer.from(B64, 'base64'), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        })
+      }
+      return new Response('Unexpected', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const result = await generateImages(
+      meshProvider,
+      { model: 'gpt-image-2.5', prompt: 'p', n: 1 },
+      AbortSignal.timeout(5000),
+      fetchImpl,
+    )
+    expect(result.images).toHaveLength(1)
+  })
 })

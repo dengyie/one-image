@@ -78,6 +78,7 @@ export const AdjustSubToolbar: React.FC<AdjustSubToolbarProps> = ({
   useEffect(
     () => () => {
       if (commitTimerRef.current !== null) {
+        window.clearTimeout(commitTimerRef.current)
         commitTimerRef.current = null
         commitRef.current()
       }

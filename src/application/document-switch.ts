@@ -47,7 +47,7 @@ export interface DocumentSwitcher {
    * older one, and an edit made while the bitmap decodes cancels the switch so
    * the user's work is never replaced by a tree computed before it.
    */
-  applySession(next: EditorSession): Promise<void>
+  applySession(next: EditorSession, onBeforeCommit?: () => void): Promise<void>
   /**
    * Decodes a document and opens it on top of the tree that is live at install
    * time, so an edit made during the decode stays undoable.
@@ -65,7 +65,8 @@ export interface DocumentSwitcher {
   openStandaloneDocument(
     file: File,
     prepare: (decoded: DecodedSource) => EditorSnapshot,
-    failure?: 'load' | 'restore'
+    failure?: 'load' | 'restore',
+    onBeforeCommit?: () => void
   ): Promise<boolean>
   /** The session a further undo/redo must chain from while a switch runs. */
   pendingSession(): EditorSession | null
@@ -101,7 +102,7 @@ export function createDocumentSwitcher(hooks: DocumentSwitchHooks): DocumentSwit
     }
   }
 
-  async function applySession(next: EditorSession): Promise<void> {
+  async function applySession(next: EditorSession, onBeforeCommit?: () => void): Promise<void> {
     const myEpoch = begin()
     const live = hooks.getSession()
     const target = sessionSnapshot(next)
@@ -110,6 +111,7 @@ export function createDocumentSwitcher(hooks: DocumentSwitchHooks): DocumentSwit
 
     // Same document (or nothing loaded): nothing to decode.
     if (!target || (active && active.docId === target.docId)) {
+      onBeforeCommit?.()
       hooks.commit(next)
       settle(myEpoch)
       return
@@ -129,6 +131,7 @@ export function createDocumentSwitcher(hooks: DocumentSwitchHooks): DocumentSwit
         return
       }
       hooks.install(target, decoded)
+      onBeforeCommit?.()
       hooks.commit(next)
     } catch (error) {
       if (myEpoch === epoch) hooks.onError(error, 'switch')
@@ -165,7 +168,8 @@ export function createDocumentSwitcher(hooks: DocumentSwitchHooks): DocumentSwit
   async function openStandaloneDocument(
     file: File,
     prepare: (decoded: DecodedSource) => EditorSnapshot,
-    failure: 'load' | 'restore' = 'load'
+    failure: 'load' | 'restore' = 'load',
+    onBeforeCommit?: () => void
   ): Promise<boolean> {
     const myEpoch = begin()
     try {
@@ -177,6 +181,7 @@ export function createDocumentSwitcher(hooks: DocumentSwitchHooks): DocumentSwit
       }
       const snapshot = prepare(decoded)
       hooks.install(snapshot, decoded)
+      onBeforeCommit?.()
       hooks.commit(standaloneSession(snapshot))
       return true
     } catch (error) {

@@ -188,7 +188,45 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // frame.
   const masterUsedRef = useRef(false)
   const previewPoolRef = useRef<Map<string, RenderCanvas[]>>(new Map())
+  const previewPoolOrderRef = useRef<RenderCanvas[]>([])
   const poolIndexRef = useRef<Map<string, number>>(new Map())
+  const MAX_SCRATCH_POOL_CANVASES = 16
+
+  const resetScratchCanvas = (target: RenderCanvas, width: number, height: number) => {
+    const ctx = target.getContext('2d') as
+      | (CanvasRenderingContext2D & { filter?: string })
+      | null
+    if (!ctx) return
+    ctx.setTransform?.(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+    if ('filter' in ctx) ctx.filter = 'none'
+    ctx.imageSmoothingEnabled = true
+    ctx.clearRect?.(0, 0, width, height)
+  }
+
+  const flushScratchPool = useCallback(() => {
+    for (const pool of previewPoolRef.current.values()) {
+      for (const item of pool) {
+        const c = item as unknown as { width?: number; height?: number }
+        if (typeof c.width === 'number') c.width = 0
+        if (typeof c.height === 'number') c.height = 0
+      }
+    }
+    previewPoolRef.current.clear()
+    previewPoolOrderRef.current = []
+    poolIndexRef.current.clear()
+  }, [])
+
+  useEffect(() => {
+    flushScratchPool()
+  }, [docKey, flushScratchPool])
+
+  useEffect(() => flushScratchPool, [flushScratchPool])
+
+  useEffect(() => {
+    setActiveTextInput(null)
+  }, [activeTool, docKey])
 
   useEffect(() => {
     if (!source || !canvasRef.current) return
@@ -223,10 +261,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             }
             const index = poolIndexRef.current.get(key) ?? 0
             poolIndexRef.current.set(key, index + 1)
-            if (index < pool.length) return pool[index]
+            if (index < pool.length) {
+              const reused = pool[index]
+              resetScratchCanvas(reused, width, height)
+              return reused
+            }
             const made = factory.create(width, height)
-            // Cap per-size scratch retention; beyond it, allocate transiently.
-            if (pool.length < 6) pool.push(made)
+            // Cap per-size AND total scratch retention with LRU eviction.
+            if (pool.length < 6) {
+              while (previewPoolOrderRef.current.length >= MAX_SCRATCH_POOL_CANVASES) {
+                const oldest = previewPoolOrderRef.current.shift()
+                if (!oldest) break
+                for (const [k, list] of previewPoolRef.current.entries()) {
+                  const idx = list.indexOf(oldest)
+                  if (idx !== -1) {
+                    list.splice(idx, 1)
+                    if (list.length === 0) previewPoolRef.current.delete(k)
+                    break
+                  }
+                }
+                const c = oldest as unknown as { width?: number; height?: number }
+                if (typeof c.width === 'number') c.width = 0
+                if (typeof c.height === 'number') c.height = 0
+              }
+              pool.push(made)
+              previewPoolOrderRef.current.push(made)
+            }
             return made
           },
         }
@@ -331,23 +391,37 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   // Space key tracking for Pan
   useEffect(() => {
+    const resetSpace = () => {
+      if (!isSpaceDownRef.current) return
+      isSpaceDownRef.current = false
+      if (containerRef.current) containerRef.current.style.cursor = ''
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
-        isSpaceDownRef.current = true
-        if (containerRef.current) containerRef.current.style.cursor = 'grab'
+      if (e.code !== 'Space' || e.repeat) return
+      const target = e.target as HTMLElement | null
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target instanceof HTMLButtonElement ||
+        target?.isContentEditable ||
+        Boolean(document.querySelector('[aria-modal="true"]'))
+      ) {
+        return
       }
+      isSpaceDownRef.current = true
+      if (containerRef.current) containerRef.current.style.cursor = 'grab'
     }
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        isSpaceDownRef.current = false
-        if (containerRef.current) containerRef.current.style.cursor = ''
-      }
+      if (e.code === 'Space') resetSpace()
     }
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', resetSpace)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', resetSpace)
     }
   }, [])
 
@@ -1078,64 +1152,88 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         )}
 
         {/* Interactive Crop Handles Overlay */}
-        {activeTool === 'crop' && displayCrop && (
-          <div
-            style={{
-              left: `${displayCrop.x}px`,
-              top: `${displayCrop.y}px`,
-              width: `${displayCrop.width}px`,
-              height: `${displayCrop.height}px`,
-            }}
-            className="absolute z-30 border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] pointer-events-none"
-          >
-            {/* Rule-of-thirds grid lines */}
-            <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none opacity-40">
-              <div className="border-r border-b border-emerald-300/40" />
-              <div className="border-r border-b border-emerald-300/40" />
-              <div className="border-b border-emerald-300/40" />
-              <div className="border-r border-b border-emerald-300/40" />
-              <div className="border-r border-b border-emerald-300/40" />
-              <div className="border-b border-emerald-300/40" />
-              <div className="border-r border-emerald-300/40" />
-              <div className="border-r border-emerald-300/40" />
-              <div />
-            </div>
-
-            {/* Move area */}
+        {activeTool === 'crop' && displayCrop && (() => {
+          const invScale = 1 / Math.max(zoomScale, 0.05)
+          return (
             <div
-              onPointerDown={(e) => handleCropHandleDown('move', e)}
-              className="absolute inset-0 cursor-move pointer-events-auto"
-            />
+              data-testid="crop-frame"
+              style={{
+                left: `${displayCrop.x}px`,
+                top: `${displayCrop.y}px`,
+                width: `${displayCrop.width}px`,
+                height: `${displayCrop.height}px`,
+                borderWidth: `${Math.max(1.5, 2 * invScale)}px`,
+              }}
+              className="absolute z-30 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.58)] pointer-events-none"
+            >
+              {/* Rule-of-thirds grid lines */}
+              <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none opacity-40">
+                <div className="border-r border-b border-emerald-300/40" />
+                <div className="border-r border-b border-emerald-300/40" />
+                <div className="border-b border-emerald-300/40" />
+                <div className="border-r border-b border-emerald-300/40" />
+                <div className="border-r border-b border-emerald-300/40" />
+                <div className="border-b border-emerald-300/40" />
+                <div className="border-r border-emerald-300/40" />
+                <div className="border-r border-emerald-300/40" />
+                <div />
+              </div>
 
-            {/* 8 Corner & Edge Handles */}
-            {(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'] as CropHandle[]).map((handle) => {
-              const handlePosStyle =
-                handle === 'nw'
-                  ? 'top-[-8px] left-[-8px] cursor-nwse-resize'
-                  : handle === 'ne'
-                  ? 'top-[-8px] right-[-8px] cursor-nesw-resize'
-                  : handle === 'sw'
-                  ? 'bottom-[-8px] left-[-8px] cursor-nesw-resize'
-                  : handle === 'se'
-                  ? 'bottom-[-8px] right-[-8px] cursor-nwse-resize'
-                  : handle === 'n'
-                  ? 'top-[-8px] left-1/2 -translate-x-1/2 cursor-ns-resize'
-                  : handle === 's'
-                  ? 'bottom-[-8px] left-1/2 -translate-x-1/2 cursor-ns-resize'
-                  : handle === 'w'
-                  ? 'left-[-8px] top-1/2 -translate-y-1/2 cursor-ew-resize'
-                  : 'right-[-8px] top-1/2 -translate-y-1/2 cursor-ew-resize'
+              {/* Move area */}
+              <div
+                onPointerDown={(e) => handleCropHandleDown('move', e)}
+                className="absolute inset-0 cursor-move pointer-events-auto"
+              />
 
-              return (
-                <div
-                  key={handle}
-                  onPointerDown={(e) => handleCropHandleDown(handle, e)}
-                  className={`absolute w-4 h-4 bg-emerald-500 dark:bg-emerald-400 rounded-full border-2 border-white dark:border-zinc-950 pointer-events-auto shadow-md ${handlePosStyle}`}
-                />
-              )
-            })}
-          </div>
-        )}
+              {/* 8 Corner & Edge Handles — inverse-scaled so handles stay ~16px on screen at any zoom */}
+              {(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'] as CropHandle[]).map((handle) => {
+                const posClass =
+                  handle === 'nw'
+                    ? 'top-0 left-0 cursor-nwse-resize'
+                    : handle === 'ne'
+                    ? 'top-0 right-0 cursor-nesw-resize'
+                    : handle === 'sw'
+                    ? 'bottom-0 left-0 cursor-nesw-resize'
+                    : handle === 'se'
+                    ? 'bottom-0 right-0 cursor-nwse-resize'
+                    : handle === 'n'
+                    ? 'top-0 left-1/2 cursor-ns-resize'
+                    : handle === 's'
+                    ? 'bottom-0 left-1/2 cursor-ns-resize'
+                    : handle === 'w'
+                    ? 'left-0 top-1/2 cursor-ew-resize'
+                    : 'right-0 top-1/2 cursor-ew-resize'
+
+                const anchorTransform =
+                  handle === 'nw'
+                    ? `translate(-50%, -50%) scale(${invScale})`
+                    : handle === 'ne'
+                    ? `translate(50%, -50%) scale(${invScale})`
+                    : handle === 'sw'
+                    ? `translate(-50%, 50%) scale(${invScale})`
+                    : handle === 'se'
+                    ? `translate(50%, 50%) scale(${invScale})`
+                    : handle === 'n'
+                    ? `translate(-50%, -50%) scale(${invScale})`
+                    : handle === 's'
+                    ? `translate(-50%, 50%) scale(${invScale})`
+                    : handle === 'w'
+                    ? `translate(-50%, -50%) scale(${invScale})`
+                    : `translate(50%, -50%) scale(${invScale})`
+
+                return (
+                  <div
+                    key={handle}
+                    data-crop-handle={handle}
+                    onPointerDown={(e) => handleCropHandleDown(handle, e)}
+                    style={{ transform: anchorTransform }}
+                    className={`absolute w-4 h-4 bg-emerald-500 dark:bg-emerald-400 rounded-full border-2 border-white dark:border-zinc-950 pointer-events-auto shadow-md before:content-[''] before:absolute before:-inset-2.5 ${posClass}`}
+                  />
+                )
+              })}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Floating inline text input on canvas */}

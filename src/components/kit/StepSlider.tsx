@@ -47,10 +47,19 @@ export const StepSlider: React.FC<StepSliderProps> = ({
         aria-disabled={disabled || undefined}
         onKeyDown={(event) => {
           if (disabled || count === 0) return;
-          if (event.key === "ArrowRight" && safeValue < lastIndex) onChange?.(safeValue + 1, steps[safeValue + 1]);
-          if (event.key === "ArrowLeft" && safeValue > 0) onChange?.(safeValue - 1, steps[safeValue - 1]);
-          if (event.key === "Home") onChange?.(0, steps[0]);
-          if (event.key === "End") onChange?.(lastIndex, steps[lastIndex]);
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            if (safeValue < lastIndex) onChange?.(safeValue + 1, steps[safeValue + 1]);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            if (safeValue > 0) onChange?.(safeValue - 1, steps[safeValue - 1]);
+          } else if (event.key === "Home") {
+            event.preventDefault();
+            onChange?.(0, steps[0]);
+          } else if (event.key === "End") {
+            event.preventDefault();
+            onChange?.(lastIndex, steps[lastIndex]);
+          }
         }}
         className="group/slider relative flex cursor-pointer items-start pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
       >
@@ -77,6 +86,7 @@ export const StepSlider: React.FC<StepSliderProps> = ({
             <button
               key={step + index}
               type="button"
+              tabIndex={-1}
               disabled={disabled}
               aria-label={step}
               aria-pressed={index === safeValue}

@@ -34,14 +34,23 @@ export default function VisionAnalysisCard({
     <div data-vision-analysis-card className={`w-full rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
       {sections.map((section) => (
         <div key={section.heading} data-vision-section className="mb-4 last:mb-0">
-          <button
-            type="button"
-            data-vision-section-heading={section.heading}
-            onClick={() => onSectionClick?.(section)}
-            className="mb-2 text-left text-sm font-semibold text-zinc-900 transition-colors hover:text-emerald-600 dark:text-zinc-50 dark:hover:text-emerald-400"
-          >
-            {section.heading}
-          </button>
+          {onSectionClick ? (
+            <button
+              type="button"
+              data-vision-section-heading={section.heading}
+              onClick={() => onSectionClick(section)}
+              className="mb-2 text-left text-sm font-semibold text-zinc-900 transition-colors hover:text-emerald-600 dark:text-zinc-50 dark:hover:text-emerald-400 cursor-pointer"
+            >
+              {section.heading}
+            </button>
+          ) : (
+            <h3
+              data-vision-section-heading={section.heading}
+              className="mb-2 text-left text-sm font-semibold text-zinc-900 dark:text-zinc-50"
+            >
+              {section.heading}
+            </h3>
+          )}
           <dl data-vision-rows className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
             {section.rows.map((row) => (
               <div

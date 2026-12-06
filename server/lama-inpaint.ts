@@ -222,6 +222,8 @@ export class LamaProcessPool {
   private nextId = 1
   private warmed = false
   private warmListeners = new Set<(warmed: boolean) => void>()
+  private generation = 0
+  private sleepCancel: (() => void) | null = null
 
   constructor(
     private modelPath: string,
@@ -253,10 +255,14 @@ export class LamaProcessPool {
     for (const listener of this.warmListeners) listener(warmed)
   }
 
-  /** Test hook: forget the child so the next request respawns. */
+  /** Test hook & shutdown hook: kill child, cancel prewarm sleeps, and reset warm state. */
   dispose(): void {
+    this.generation += 1
+    this.sleepCancel?.()
+    this.sleepCancel = null
     this.child?.kill()
     this.child = null
+    this.setWarm(false)
   }
 
   /**
@@ -266,7 +272,9 @@ export class LamaProcessPool {
    * request that arrives mid-load simply triggers/awaits the same load).
    */
   async prewarm(attempts = 6, backoffMs = 30_000): Promise<boolean> {
+    const myGen = this.generation
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      if (this.generation !== myGen) return false
       try {
         const child = await this.ensureChild()
         await new Promise<void>((resolve, reject) => {
@@ -296,9 +304,11 @@ export class LamaProcessPool {
           child.on('exit', onExit)
           child.send({ type: 'warm' })
         })
+        if (this.generation !== myGen) return false
         this.setWarm(true)
         return true
       } catch (err) {
+        if (this.generation !== myGen) return false
         // Warm failures were invisible for days (silent catch); the reason
         // is the only way to distinguish OOM windows from config drift.
         process.stderr.write(`[inpaint-pool] warm attempt ${attempt}/${attempts} failed: ${err instanceof Error ? err.message : String(err)}
@@ -308,7 +318,18 @@ export class LamaProcessPool {
           // escalate the spacing so a doomed retry loop stops re-bombing the
           // host (and collateral-killing sibling pools' children) every 30s.
           const spacing = attempt <= 3 ? backoffMs * attempt : backoffMs * attempt * 20
-          await new Promise((resolve) => setTimeout(resolve, spacing))
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+              this.sleepCancel = null
+              resolve()
+            }, spacing)
+            timer.unref()
+            this.sleepCancel = () => {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+          if (this.generation !== myGen) return false
         }
       }
     }
@@ -469,12 +490,16 @@ export function onLamaWarmChange(
   poolFor(options).onWarmChange(listener)
 }
 
+const maintenanceStoppers = new Set<() => void>()
+
 /**
  * Kills every resident child and drops the pool map: called on shutdown so
  * the forked workers' IPC channels stop keeping the event loop alive (the
  * graceful path otherwise hangs until the orchestrator's SIGKILL).
  */
 export function disposeLamaPools(): void {
+  for (const stop of [...maintenanceStoppers]) stop()
+  maintenanceStoppers.clear()
   for (const pool of pools.values()) pool.dispose()
   pools.clear()
 }
@@ -542,33 +567,58 @@ export function maintainInpaintWarm(
   intervalMs = 15 * 60_000,
   // Injectable pool (tests pass a fake; production resolves the shared pool).
   poolOverride?: { isWarm: () => boolean; prewarm: (attempts: number, backoffMs: number) => Promise<boolean> },
-): void {
+): () => void {
   const pool = poolOverride ?? poolFor(options)
   const kind = options.kind ?? 'lama'
   let consecutiveFailures = 0
-  let timer: ReturnType<typeof setInterval> | undefined
+  let inFlight = false
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const stop = () => {
+    stopped = true
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    maintenanceStoppers.delete(stop)
+  }
+  maintenanceStoppers.add(stop)
+
   const schedule = () => {
-    timer = setInterval(tick, nextInpaintMaintenanceDelayMs(consecutiveFailures, intervalMs))
+    if (stopped) return
+    if (timer !== undefined) clearTimeout(timer)
+    timer = setTimeout(tick, nextInpaintMaintenanceDelayMs(consecutiveFailures, intervalMs))
     timer.unref()
   }
+
   const tick = () => {
+    if (stopped || inFlight) return
     if (pool.isWarm()) {
       consecutiveFailures = 0
+      schedule()
       return
     }
-    void pool.prewarm(1, 0).then((warmed) => {
-      if (warmed) {
-        consecutiveFailures = 0
-        hooks.log({ modelPath: options.modelPath, kind }, 'inpaint tier warmed by maintenance prewarm')
-      } else {
+    inFlight = true
+    void pool.prewarm(1, 0).then(
+      (warmed) => {
+        if (warmed) {
+          consecutiveFailures = 0
+          hooks.log({ modelPath: options.modelPath, kind }, 'inpaint tier warmed by maintenance prewarm')
+        } else {
+          consecutiveFailures += 1
+        }
+      },
+      () => {
         consecutiveFailures += 1
-        // Re-arm with the widened interval; the current timer already fired.
-        if (timer) clearInterval(timer)
-        schedule()
-      }
+      },
+    ).finally(() => {
+      inFlight = false
+      schedule()
     })
   }
   schedule()
+  return stop
 }
 
 // ---------------------------------------------------------------------------
@@ -626,7 +676,7 @@ export async function runLamaWorkerLoop(getModelPath: () => string | null): Prom
         return
       }
       if (message?.type === 'warm') {
-        void (async () => {
+        const warm = async () => {
           try {
             const modelPath = effectiveGetModelPath()
             if (!modelPath) throw new Error('model path missing in child')
@@ -664,7 +714,8 @@ export async function runLamaWorkerLoop(getModelPath: () => string | null): Prom
           } catch (err) {
             process.send?.({ type: 'warm_failed', error: err instanceof Error ? err.message : String(err) })
           }
-        })()
+        }
+        childRunQueue = childRunQueue.then(warm, warm)
         return
       }
       if (message?.type !== 'run') return
