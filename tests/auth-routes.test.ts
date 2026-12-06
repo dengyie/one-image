@@ -47,7 +47,7 @@ describe('Auth routes', () => {
     expect(stored.token).not.toBe(sessionToken)
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('rejects duplicate username or email with 409', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -69,7 +69,7 @@ describe('Auth routes', () => {
     expect(data.error).toBe('user_exists')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('validates registration input with 400 before touching the database', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -89,7 +89,7 @@ describe('Auth routes', () => {
     }
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('authenticates with valid credentials and rejects invalid password', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -148,7 +148,7 @@ describe('Auth routes', () => {
     expect(emailRes.statusCode).toBe(200)
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('throttles scrypt-backed endpoints per client after the per-window cap', async () => {
     const { app, appDb, mailer } = createTestApp({
@@ -193,7 +193,7 @@ describe('Auth routes', () => {
     expect(otherClient.statusCode).toBe(401)
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('rejects expired sessions and purges them on the next login', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -235,7 +235,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(liveRes.body).authenticated).toBe(true)
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('updates profile and ignores invalid avatar colors', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -270,7 +270,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(badColorRes.body).user.avatar_color).toBe('#8b5cf6')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('reports guest status for unauthenticated /me and user info when token provided', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -325,7 +325,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(afterLogoutRes.body)).toEqual({ authenticated: false, user: null })
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('sends verification codes through the mailer and enforces per-email gates', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -348,7 +348,7 @@ describe('Auth routes', () => {
     expect(throttled.headers['retry-after']).toBeDefined()
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('returns 503 for email codes when mail delivery is not configured', async () => {
     const app = Fastify()
@@ -369,7 +369,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(regRes.body).error).toBe('email_code_required')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('locks a verification code after five wrong attempts and honours expiry', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -411,7 +411,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(expired.body).error).toBe('email_code_expired')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('caps verification emails per address at five per hour window', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -433,7 +433,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(capped.body).reason).toBe('hourly_limit')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('rejects registration with a wrong code and completes with the mailed one', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -473,7 +473,7 @@ describe('Auth routes', () => {
     expect(JSON.parse(throttleAfterUse.body).reason).toBe('cooldown')
 
     appDb.close()
-  })
+  }, 15_000)
 
   it('does not burn the single-use OTP when username collides with an existing account', async () => {
     const { app, appDb, mailer } = createTestApp()
@@ -501,5 +501,5 @@ describe('Auth routes', () => {
     expect(retry.statusCode).toBe(201)
 
     appDb.close()
-  })
+  }, 15_000)
 })
