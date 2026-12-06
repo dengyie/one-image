@@ -146,7 +146,7 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
       <div className="relative z-10 my-auto w-full max-w-xl flex flex-col items-center">
         <LiquidGlass variant="card" intensity="regular" interactive glareOpacity={0.18} className="oi-slide-up w-full max-w-md p-6 sm:p-7">
           <div className="flex flex-col items-center text-center mb-4">
-            <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            <h1 className="oi-display-heading text-lg sm:text-xl font-semibold text-zinc-900 dark:text-zinc-50">
               浏览器本地图片工作台
             </h1>
             <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
@@ -168,7 +168,12 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
             {FORMAT_LABELS.map((fmt) => (
               <Tag key={fmt} label={fmt} tone="neutral" size="sm" />
             ))}
-            <Tag label="≤ 25MB" tone="emerald" size="sm" />
+            <Tag
+              label="≤ 25MB"
+              tone="neutral"
+              size="sm"
+              className="!text-[var(--oi-accent-text,#047857)] !bg-[var(--oi-accent-soft,rgba(16,185,129,0.11))] !border-[var(--oi-accent-border,rgba(16,185,129,0.34))]"
+            />
           </div>
 
           {error && (
@@ -188,7 +193,7 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
               <button
                 type="button"
                 onClick={onOpenImageGen}
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 active:scale-[0.97] transition-[background-color,transform] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                className="oi-accent-pill flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium active:scale-[0.97] transition-[background-color,border-color,color,transform] shadow-sm cursor-pointer"
               >
                 <UiIcon name="sparkles" size={14} />
                 <span>没有素材？用 AI 生成一张</span>
@@ -198,7 +203,7 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
               <button
                 type="button"
                 onClick={onOpenVideoGen}
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 active:scale-[0.97] transition-[background-color,transform] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                className="oi-accent-pill flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium active:scale-[0.97] transition-[background-color,border-color,color,transform] shadow-sm cursor-pointer"
               >
                 <UiIcon name="film" size={14} />
                 <span>用 AI 生成一段视频</span>
@@ -210,16 +215,16 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
         {/* Recent Projects Shelf */}
         {recentItems.length > 0 ? (
           <div className="w-full mt-7 oi-slide-up">
-            <div className="flex items-center justify-between mb-3 px-1">
-              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
-                <UiIcon name="clock" size={14} className="text-emerald-600 dark:text-emerald-400" />
+            <div className="oi-backdrop-scrim flex items-center justify-between mb-3 px-3.5 py-1.5 rounded-full shadow-xs">
+              <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
+                <UiIcon name="clock" size={14} className="text-[var(--oi-accent-text,#047857)]" />
                 <span>最近编辑草稿</span>
               </span>
               {onViewAllHistory && (
                 <button
                   type="button"
                   onClick={onViewAllHistory}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1.5 py-0.5"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)] rounded-md px-1.5 py-0.5 cursor-pointer"
                 >
                   <span>查看全部 ({recentItems.length})</span>
                   <UiIcon name="arrow-right" size={13} />
@@ -233,12 +238,12 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
                   key={item.id}
                   glareOpacity={0.22}
                   enableTilt={false}
-                  className="!rounded-2xl !bg-white/85 dark:!bg-zinc-900/75 hover:!border-emerald-400/60 dark:hover:!border-emerald-500/40"
+                  className="!rounded-2xl !bg-white/85 dark:!bg-zinc-900/75 hover:!border-[var(--oi-accent,#10b981)]"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectRecent?.(item.id)}
-                    className="group/recent relative flex w-full flex-col text-left p-2 cursor-pointer transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-2xl"
+                    className="group/recent relative flex w-full flex-col text-left p-2 cursor-pointer transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)] rounded-2xl"
                   >
                     <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-950 mb-2 relative">
                       {item.thumbnail ? (
@@ -270,13 +275,15 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
         ) : (
           onViewAllHistory && (
             <div className="w-full max-w-md mt-6">
-              <EmptyStateStarter
-                illustration={<UiIcon name="clock" size={22} className="text-emerald-500" />}
-                title="暂无本地编辑历史"
-                description="上传或粘贴图片开始创作，所有改动将自动保存为本地草稿"
-                variant="plain"
-                size="sm"
-              />
+              <div className="oi-backdrop-scrim rounded-2xl px-5 py-3.5 shadow-sm">
+                <EmptyStateStarter
+                  illustration={<UiIcon name="clock" size={20} className="text-[var(--oi-accent-text,#047857)]" />}
+                  title="暂无本地编辑历史"
+                  description="上传或粘贴图片开始创作，所有改动将自动保存为本地草稿"
+                  variant="plain"
+                  size="sm"
+                />
+              </div>
             </div>
           )
         )}

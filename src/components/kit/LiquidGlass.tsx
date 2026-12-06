@@ -104,12 +104,15 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       const gyPercent = ((y / rect.height) * 100).toFixed(1);
 
       if (interactive && glareRef.current) {
-        const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+        const rootEl = document.documentElement;
+        const isDark = rootEl.classList.contains("dark");
+        const accentRgb =
+          getComputedStyle(rootEl).getPropertyValue("--oi-accent-rgb").trim() || "16, 185, 129";
         glareRef.current.style.opacity = glareOpacity.toString();
         glareRef.current.style.mixBlendMode = isDark ? "overlay" : "normal";
         glareRef.current.style.background = isDark
-          ? `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.2) 35%, transparent 65%)`
-          : `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.92) 0%, rgba(16,185,129,0.14) 38%, transparent 68%)`;
+          ? `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.82) 0%, rgba(${accentRgb},0.22) 38%, transparent 66%)`
+          : `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.92) 0%, rgba(${accentRgb},0.16) 38%, transparent 68%)`;
       }
 
       if (enableTilt && variant !== "sidebar") {
@@ -165,15 +168,10 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       onPointerLeave={handlePointerLeave}
       onClick={onClick}
       style={style}
-      className={`liquid-glass-pane relative ${overflowVisible ? "overflow-visible" : "overflow-hidden"} text-[#1d1d1f] dark:text-[#f5f5f7] select-none transition-shadow duration-300 ${variantClasses} ${intensityClasses}
-        bg-white/78 dark:bg-[#14171f]/74
+      className={`liquid-glass-pane relative ${overflowVisible ? "overflow-visible" : "overflow-hidden"} text-[#1d1d1f] dark:text-[#f5f5f7] select-none transition-[background-color,border-color,box-shadow] duration-300 ${variantClasses} ${intensityClasses}
+        oi-glass-surface
         contrast-more:bg-white contrast-more:dark:bg-[#14171f] contrast-more:backdrop-blur-none
         motion-reduce:transform-none motion-reduce:transition-none
-        border border-stone-300/75 dark:border-white/12
-        shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.8),inset_0_-1px_1px_0_rgba(0,0,0,0.05),0_8px_30px_rgba(28,25,23,0.07)]
-        dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.18),inset_0_-1px_1px_0_rgba(0,0,0,0.42),0_12px_40px_rgba(0,0,0,0.38)]
-        hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),inset_0_-1px_1px_0_rgba(0,0,0,0.07),0_14px_42px_rgba(28,25,23,0.1)]
-        dark:hover:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.24),inset_0_-1px_1px_0_rgba(0,0,0,0.48),0_16px_48px_rgba(0,0,0,0.48)]
         ${className}`}
     >
       {/* Specular refractive rim caustics sheen layer */}
@@ -191,7 +189,7 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       {/* Micro-frost edge reflection ring */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-1 ring-inset ring-white/30 dark:ring-white/10"
+        className="oi-glass-ring pointer-events-none absolute inset-0 z-10 rounded-[inherit]"
       />
 
       {/* Content wrapper */}

@@ -145,17 +145,17 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           setDragging(false);
           if (!disabled) handleFiles(e.dataTransfer?.files ?? null);
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-[background-color,border-color,color,transform,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-[background-color,border-color,color,transform,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)] ${
           dragging
-            ? "scale-[1.01] border-emerald-500 bg-emerald-50/80 shadow-sm dark:bg-emerald-950/35"
-            : "border-zinc-300/80 dark:border-zinc-700 hover:border-emerald-400/70 dark:hover:border-emerald-600/60"
+            ? "scale-[1.01] border-[var(--oi-accent,#10b981)] bg-[var(--oi-accent-soft,rgba(16,185,129,0.11))] shadow-sm"
+            : "border-zinc-300/80 dark:border-zinc-700 hover:border-[var(--oi-accent-border,rgba(16,185,129,0.4))]"
         } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
       >
-        <span className={`flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition-transform duration-200 ${dragging ? "-translate-y-0.5 scale-110" : ""}`}>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-full bg-[var(--oi-accent-soft,rgba(16,185,129,0.11))] text-[var(--oi-accent-text,#047857)] transition-[transform,background-color,color] duration-200 ${dragging ? "-translate-y-0.5 scale-110" : ""}`}>
           <UiIcon name="upload" size={18} />
         </span>
         <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
-          拖拽{multiple ? "图片或文件" : "图片"}到此处，或 <span className="text-emerald-600 dark:text-emerald-400 underline-offset-2 hover:underline">点击浏览</span>
+          拖拽{multiple ? "图片或文件" : "图片"}到此处，或 <span className="text-[var(--oi-accent-text,#047857)] underline-offset-2 hover:underline">点击浏览</span>
         </p>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {hint || [accept ? `支持 ${accept}` : null, maxSizeMb ? `最大 ${maxSizeMb} MB` : null].filter(Boolean).join(" · ") || "支持任意文件格式"}

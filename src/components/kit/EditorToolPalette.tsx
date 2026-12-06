@@ -34,7 +34,7 @@ export default function EditorToolPalette({
   activeId = null,
   activeCount,
   showKbdHints = true,
-  activeClassName = "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-zinc-950",
+  activeClassName = "bg-[var(--oi-accent,#059669)] text-[var(--oi-accent-solid-fg,#ffffff)]",
   bare = false,
   onSelect,
   className = "",

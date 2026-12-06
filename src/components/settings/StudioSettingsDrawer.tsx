@@ -98,9 +98,9 @@ export const StudioSettingsDrawer: React.FC<StudioSettingsDrawerProps> = ({
                   aria-checked={active}
                   data-backdrop-option={preset.id}
                   onClick={() => onBackdropChange(preset.id)}
-                  className={`flex items-center gap-3 w-full text-left p-2.5 rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer ${
+                  className={`flex items-center gap-3 w-full text-left p-2.5 rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)] cursor-pointer ${
                     active
-                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/35 shadow-xs'
+                      ? 'border-[var(--oi-accent,#10b981)] bg-[var(--oi-accent-soft,rgba(16,185,129,0.12))] shadow-xs'
                       : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/60 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
                 >
@@ -110,8 +110,8 @@ export const StudioSettingsDrawer: React.FC<StudioSettingsDrawerProps> = ({
                     style={{ background: swatch }}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span className="oi-display-heading text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         {preset.label}
                       </span>
                       <Tag
@@ -119,6 +119,9 @@ export const StudioSettingsDrawer: React.FC<StudioSettingsDrawerProps> = ({
                         tone={preset.id === 'ripples' ? 'emerald' : 'neutral'}
                         size="sm"
                       />
+                      <span className="text-[10px] font-medium text-[var(--oi-accent-text,#047857)] opacity-85">
+                        {preset.moodLabel}
+                      </span>
                     </span>
                     <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
                       {preset.description}
@@ -127,7 +130,7 @@ export const StudioSettingsDrawer: React.FC<StudioSettingsDrawerProps> = ({
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       active
-                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-zinc-950'
+                        ? 'bg-[var(--oi-accent,#059669)] text-[var(--oi-accent-solid-fg,#ffffff)]'
                         : 'border border-zinc-300 dark:border-zinc-700 text-transparent'
                     }`}
                   >

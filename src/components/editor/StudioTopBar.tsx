@@ -145,7 +145,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <img src="/logo.png" alt="OneImage" className="w-6 h-6 rounded-lg shadow-xs" />
               <span
-                className={`font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm ${
+                className={`oi-display-heading font-semibold text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm ${
                   hasImage ? 'hidden sm:inline' : ''
                 }`}
               >
@@ -200,7 +200,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                       type="button"
                       onClick={onOpenImageGen}
                       aria-label="AI 生图"
-                      className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-emerald-600 dark:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-[var(--oi-accent-text,#047857)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)]"
                     >
                       <UiIcon name="sparkles" size={15} />
                     </button>
@@ -212,7 +212,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                       type="button"
                       onClick={onOpenVideoGen}
                       aria-label="AI 视频"
-                      className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-emerald-600 dark:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-[var(--oi-accent-text,#047857)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)]"
                     >
                       <UiIcon name="film" size={15} />
                     </button>
@@ -452,7 +452,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                   type="button"
                   onClick={onQuickExport}
                   disabled={isProcessing}
-                  className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-l-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold text-xs shadow-sm shadow-emerald-500/20 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="oi-accent-solid flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-l-full font-semibold text-xs transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)]"
                 >
                   {isProcessing ? (
                     <span className="animate-spin inline-flex">
@@ -468,7 +468,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                   onClick={() => setShowExportMenu((v) => !v)}
                   aria-label="更多导出格式"
                   aria-expanded={showExportMenu}
-                  className="px-1.5 py-1.5 rounded-r-full bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white dark:text-zinc-950 border-l border-emerald-500/40 dark:border-emerald-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="oi-accent-split-right px-1.5 py-1.5 rounded-r-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--oi-accent,#10b981)]"
                 >
                   <UiIcon name="chevron-down" size={12} strokeWidth={2.2} />
                 </button>
