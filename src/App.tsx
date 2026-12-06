@@ -45,6 +45,8 @@ import { BottomDock, type ActiveTool } from './components/editor/BottomDock'
 import { EmptyDropzone } from './components/editor/EmptyDropzone'
 import type { ImageGenOutcome } from './components/imagegen/ImageGenModal'
 import { useTheme } from './application/use-theme'
+import { useBackdrop } from './application/use-backdrop'
+import { BACKDROP_PRESETS, getBackdropPresetMeta } from './application/backdrop'
 import { useToastQueue } from './application/use-toast'
 import { useStudioShortcuts } from './application/use-studio-shortcuts'
 import { formatModKey, isEditableTarget, isMacPlatform, modKeyCaps } from './application/studio-shortcuts'
@@ -144,6 +146,9 @@ const VideoGenModal = lazy(() => import('./components/imagegen/VideoGenModal').t
 const AuthModal = lazy(() => import('./components/auth/AuthModal').then((m) => ({ default: m.AuthModal })))
 const ProfileModal = lazy(() => import('./components/auth/ProfileModal').then((m) => ({ default: m.ProfileModal })))
 const HistoryDrawer = lazy(() => import('./components/history/HistoryDrawer').then((m) => ({ default: m.HistoryDrawer })))
+const StudioSettingsDrawer = lazy(() =>
+  import('./components/settings/StudioSettingsDrawer').then((m) => ({ default: m.StudioSettingsDrawer })),
+)
 
 function LazyMount({ open, children }: { open: boolean; children: React.ReactNode }) {
   const [mounted, setMounted] = useState(open)
@@ -316,9 +321,11 @@ export function App() {
   )
 
   const { themePreference, resolvedTheme, onThemeChange, setThemePreference, toggleDayNight } = useTheme()
+  const { backdrop, setBackdrop } = useBackdrop()
   const { toasts, pushToast, dismissToast } = useToastQueue(3)
   const [showCommandPalette, setShowCommandPalette] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showSettingsDrawer, setShowSettingsDrawer] = useState(false)
   const [showMobileSheet, setShowMobileSheet] = useState(false)
   const [, setViewportTick] = useState(0)
   // Mirror of the editor viewport's live pointer gesture (set by CanvasViewport).
@@ -1489,6 +1496,7 @@ export function App() {
   const isOverlayOpen =
     showCommandPalette ||
     showShortcuts ||
+    showSettingsDrawer ||
     showMobileSheet ||
     showHistoryDrawer ||
     showImageGenModal ||
@@ -1503,6 +1511,10 @@ export function App() {
     }
     if (showShortcuts) {
       setShowShortcuts(false)
+      return true
+    }
+    if (showSettingsDrawer) {
+      setShowSettingsDrawer(false)
       return true
     }
     if (showMobileSheet) {
@@ -1538,6 +1550,7 @@ export function App() {
     showImageGenModal,
     showMobileSheet,
     showProfileModal,
+    showSettingsDrawer,
     showShortcuts,
     showVideoGenModal,
   ])
@@ -1631,6 +1644,20 @@ export function App() {
         icon: 'monitor',
         group: '外观主题',
       },
+      {
+        id: 'settings',
+        label: '外观与背景设置',
+        hint: `当前背景：${getBackdropPresetMeta(backdrop).label}`,
+        icon: 'settings',
+        group: '外观主题',
+      },
+      ...BACKDROP_PRESETS.map((preset) => ({
+        id: `backdrop-${preset.id}`,
+        label: `背景：${preset.label}`,
+        hint: backdrop === preset.id ? '当前正在使用' : preset.description,
+        icon: 'sparkles' as const,
+        group: '外观主题',
+      })),
     ]
 
     if (imagegenEnabled) {
@@ -1665,7 +1692,7 @@ export function App() {
     }
 
     return items
-  }, [currentState, currentUser, decodedSource, file, imagegenEnabled, isMac, resolvedTheme, themePreference, videogenEnabled])
+  }, [backdrop, currentState, currentUser, decodedSource, file, imagegenEnabled, isMac, resolvedTheme, themePreference, videogenEnabled])
 
   const handleCommandSelect = useCallback(
     (item: CommandItem) => {
@@ -1689,6 +1716,19 @@ export function App() {
         case 'theme-auto':
           setThemePreference('auto')
           break
+        case 'settings':
+          setShowSettingsDrawer(true)
+          break
+        case 'backdrop-ripples':
+        case 'backdrop-contour':
+        case 'backdrop-amber-embers':
+        case 'backdrop-drift-embers':
+        case 'backdrop-minimal': {
+          const nextBackdrop = item.id.slice('backdrop-'.length) as typeof backdrop
+          setBackdrop(nextBackdrop)
+          showToast(`已切换启动页背景：${getBackdropPresetMeta(nextBackdrop).label}`, 'success')
+          break
+        }
         case 'ai-image':
           setShowImageGenModal(true)
           break
@@ -1750,7 +1790,9 @@ export function App() {
       handleRedo,
       handleRevert,
       handleUndo,
+      setBackdrop,
       setThemePreference,
+      showToast,
       themePreference,
     ],
   )
@@ -1829,6 +1871,12 @@ export function App() {
           ]
         : []),
       { id: 'command', label: '打开命令面板', icon: 'search' },
+      {
+        id: 'settings',
+        label: '外观与背景设置',
+        hint: `当前背景：${getBackdropPresetMeta(backdrop).label}`,
+        icon: 'settings',
+      },
       { id: 'shortcuts', label: '快捷键速查', icon: 'keyboard' },
     ]
     if (file && decodedSource) {
@@ -1844,7 +1892,7 @@ export function App() {
       list.push({ id: 'auth', label: '登录 / 注册账号', icon: 'user' })
     }
     return list
-  }, [currentUser, decodedSource, file, imagegenEnabled, resolvedTheme, themePreference, totalHistoryCount, videogenEnabled])
+  }, [backdrop, currentUser, decodedSource, file, imagegenEnabled, resolvedTheme, themePreference, totalHistoryCount, videogenEnabled])
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[var(--canvas-bg)] text-zinc-900 dark:text-zinc-100 select-none transition-colors">
@@ -1889,6 +1937,7 @@ export function App() {
         onThemeChange={onThemeChange}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
         onOpenShortcuts={() => setShowShortcuts(true)}
+        onOpenSettings={() => setShowSettingsDrawer(true)}
         onOpenHistory={() => {
           flushPendingPersist()
           setShowHistoryDrawer(true)
@@ -2060,6 +2109,7 @@ export function App() {
         /* Empty State Dropzone with Recent Items shelf */
         <EmptyDropzone
           theme={resolvedTheme}
+          backdrop={backdrop}
           onFileSelect={loadFile}
           error={errorMessage}
           onOpenImageGen={imagegenEnabled ? () => setShowImageGenModal(true) : undefined}
@@ -2213,6 +2263,24 @@ export function App() {
         />
       </LazyMount>
 
+      {/* Appearance & Backdrop Settings Drawer */}
+      <LazyMount open={showSettingsDrawer}>
+        <StudioSettingsDrawer
+          isOpen={showSettingsDrawer}
+          onClose={() => setShowSettingsDrawer(false)}
+          themePreference={themePreference}
+          resolvedTheme={resolvedTheme}
+          onThemeChange={onThemeChange}
+          backdrop={backdrop}
+          onBackdropChange={setBackdrop}
+          hasImage={Boolean(file && decodedSource && currentState)}
+          outputMime={outputMime}
+          onOutputMimeChange={setOutputMime}
+          stripMetadata={stripMetadata}
+          onToggleStripMetadata={setStripMetadata}
+        />
+      </LazyMount>
+
       {/* Root Overlays (always outside LiquidGlass backdrops) */}
       <CommandPalette
         items={commandItems}
@@ -2243,6 +2311,8 @@ export function App() {
             setThemePreference('auto')
           } else if (id === 'command') {
             setShowCommandPalette(true)
+          } else if (id === 'settings') {
+            setShowSettingsDrawer(true)
           } else if (id === 'shortcuts') {
             setShowShortcuts(true)
           } else if (id === 'ai-image') {

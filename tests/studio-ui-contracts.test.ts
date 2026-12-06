@@ -15,6 +15,8 @@ import {
   ZoomControlBar,
 } from '../src/components/kit'
 import { WatermarkSubToolbar } from '../src/components/editor/SubToolbars/WatermarkSubToolbar'
+import { EmptyDropzone } from '../src/components/editor/EmptyDropzone'
+import { StudioSettingsDrawer } from '../src/components/settings/StudioSettingsDrawer'
 import { AuthModal } from '../src/components/auth/AuthModal'
 
 describe('studio UI & awesome-ui-kit contracts (SSR-safe)', () => {
@@ -140,5 +142,37 @@ describe('studio UI & awesome-ui-kit contracts (SSR-safe)', () => {
     )
     expect(confirmHtml).toContain('text-zinc-950')
     expect(confirmHtml).toContain('data-confirm-dialog="true"')
+  })
+
+  it('renders StudioSettingsDrawer presets & EmptyDropzone default ripples backdrop safely in SSR', () => {
+    const dropzoneHtml = renderToStaticMarkup(
+      React.createElement(EmptyDropzone, { theme: 'dark', onFileSelect: vi.fn() }),
+    )
+    expect(dropzoneHtml).toContain('data-active-backdrop="ripples"')
+
+    const settingsHtml = renderToStaticMarkup(
+      React.createElement(StudioSettingsDrawer, {
+        isOpen: true,
+        onClose: vi.fn(),
+        themePreference: 'auto',
+        resolvedTheme: 'dark',
+        onThemeChange: vi.fn(),
+        backdrop: 'ripples',
+        onBackdropChange: vi.fn(),
+        hasImage: false,
+        outputMime: 'image/webp',
+        onOutputMimeChange: vi.fn(),
+        stripMetadata: true,
+        onToggleStripMetadata: vi.fn(),
+      }),
+    )
+    expect(settingsHtml).toContain('外观与工作台设置')
+    expect(settingsHtml).toContain('data-backdrop-option="ripples"')
+    expect(settingsHtml).toContain('data-backdrop-option="contour"')
+    expect(settingsHtml).toContain('data-backdrop-option="amber-embers"')
+    expect(settingsHtml).toContain('data-backdrop-option="drift-embers"')
+    expect(settingsHtml).toContain('data-backdrop-option="minimal"')
+    expect(settingsHtml).toContain('霓虹炫彩流体')
+    expect(settingsHtml).toContain('导出时自动抹除 EXIF / GPS 隐私元数据')
   })
 })

@@ -1,12 +1,22 @@
 import React, { Suspense, lazy } from 'react'
 import { UiIcon } from '../ui/UiIcon'
 import { EmptyStateStarter, FileDropzone, LiquidGlass, SpotlightGlareCard, Tag } from '../kit'
+import { DEFAULT_BACKDROP, type BackdropPresetId } from '../../application/backdrop'
 import type { ResolvedTheme } from '../../application/theme'
 import { formatRelativeTime } from '../../application/format-time'
 import { formatModKey, isMacPlatform } from '../../application/studio-shortcuts'
 
+const PointerRipples = lazy(() =>
+  import('../kit/PointerRipples').then((m) => ({ default: m.PointerRipples })),
+)
 const FluidContourBackdrop = lazy(() =>
   import('../kit/FluidContourBackdrop').then((m) => ({ default: m.FluidContourBackdrop })),
+)
+const AmberEmbersBackdrop = lazy(() =>
+  import('../kit/AmberEmbersBackdrop').then((m) => ({ default: m.AmberEmbersBackdrop })),
+)
+const DriftEmbersBackdrop = lazy(() =>
+  import('../kit/DriftEmbersBackdrop').then((m) => ({ default: m.DriftEmbersBackdrop })),
 )
 
 export interface RecentItemPreview {
@@ -19,6 +29,7 @@ export interface RecentItemPreview {
 
 interface EmptyDropzoneProps {
   theme: ResolvedTheme
+  backdrop?: BackdropPresetId
   onFileSelect: (file: File) => void
   error?: string | null
   recentItems?: RecentItemPreview[]
@@ -37,6 +48,7 @@ const LIGHT_CONTOUR_INK: [number, number, number] = [0.14, 0.44, 0.34]
 
 export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
   theme,
+  backdrop = DEFAULT_BACKDROP,
   onFileSelect,
   error,
   recentItems = [],
@@ -47,23 +59,71 @@ export const EmptyDropzone: React.FC<EmptyDropzoneProps> = ({
 }) => {
   const isMac = isMacPlatform()
   const pasteShortcut = formatModKey('V', isMac)
+  const isDark = theme === 'dark'
 
   return (
-    <div className="relative w-full h-full flex flex-col items-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors">
-      <div
-        aria-hidden="true"
-        className={`fixed inset-0 pointer-events-none z-0 ${
-          theme === 'dark' ? 'oi-landing-night-glow' : 'oi-landing-day-glow'
-        }`}
-      />
-      <Suspense fallback={null}>
-        <FluidContourBackdrop
-          className="fixed inset-0 pointer-events-none w-full h-full z-0"
-          inkColor={theme === 'dark' ? DARK_CONTOUR_INK : LIGHT_CONTOUR_INK}
-          speed={0.025}
-          interactive
+    <div
+      data-active-backdrop={backdrop}
+      className="relative w-full h-full flex flex-col items-center px-4 pt-20 pb-8 overflow-y-auto bg-[var(--landing-bg)] transition-colors"
+    >
+      {(backdrop === 'ripples' || backdrop === 'contour' || backdrop === 'minimal') && (
+        <div
+          aria-hidden="true"
+          className={`fixed inset-0 pointer-events-none z-0 ${
+            isDark ? 'oi-landing-night-glow' : 'oi-landing-day-glow'
+          }`}
         />
-      </Suspense>
+      )}
+
+      {backdrop === 'minimal' ? (
+        <div data-backdrop="minimal" aria-hidden="true" className="hidden" />
+      ) : (
+        <Suspense fallback={null}>
+          {backdrop === 'ripples' && (
+            <PointerRipples
+              ambientIntro
+              className="fixed inset-0 pointer-events-none w-full h-full z-0"
+              opacity={isDark ? 0.58 : 0.50}
+              curl={13}
+              colorSaturation={isDark ? 0.74 : 0.86}
+              colorValue={isDark ? 1.0 : 0.84}
+              colorIntensity={0.27}
+            />
+          )}
+          {backdrop === 'contour' && (
+            <FluidContourBackdrop
+              className="fixed inset-0 pointer-events-none w-full h-full z-0"
+              inkColor={isDark ? DARK_CONTOUR_INK : LIGHT_CONTOUR_INK}
+              speed={0.025}
+              interactive
+            />
+          )}
+          {backdrop === 'amber-embers' && (
+            <AmberEmbersBackdrop
+              interactive
+              baseColor={isDark ? '#0d0d0d' : '#f6f4ef'}
+              midColor={isDark ? '#23241b' : '#f3ece0'}
+              bloomColor={isDark ? '#6b5947' : '#e6c896'}
+              emberColor={isDark ? '#e6b745' : '#d97706'}
+              vignetteOpacity={isDark ? 0.62 : 0.06}
+              blendMode={isDark ? 'lighter' : 'source-over'}
+            />
+          )}
+          {backdrop === 'drift-embers' && (
+            <DriftEmbersBackdrop
+              interactive
+              baseColor={isDark ? '#0a0d12' : '#f6f4ef'}
+              midColor={isDark ? '#18212b' : '#edf3f1'}
+              bottomColor={isDark ? '#07090d' : '#e4ece9'}
+              bloomColor={isDark ? '#1f4e4b' : '#99e2cf'}
+              emberColor={isDark ? '#38bdf8' : '#0d9488'}
+              ashColor={isDark ? '#cbd5e1' : '#64748b'}
+              vignetteOpacity={isDark ? 0.2 : 0.04}
+              blendMode={isDark ? 'lighter' : 'source-over'}
+            />
+          )}
+        </Suspense>
+      )}
 
       <div className="relative z-10 my-auto w-full max-w-xl flex flex-col items-center">
         <LiquidGlass variant="card" intensity="regular" interactive glareOpacity={0.18} className="oi-slide-up w-full max-w-md p-6 sm:p-7">

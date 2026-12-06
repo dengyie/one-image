@@ -1,6 +1,9 @@
 export { UiIcon, type UiIconName, type UiIconProps } from "./UiIcon";
 export { LiquidGlass, type LiquidGlassProps } from "./LiquidGlass";
+export type { PointerRipplesProps } from "./PointerRipples";
 export type { FluidContourBackdropProps } from "./FluidContourBackdrop";
+export type { AmberEmbersBackdropProps } from "./AmberEmbersBackdrop";
+export type { DriftEmbersBackdropProps } from "./DriftEmbersBackdrop";
 export { ThemeToggle, type ThemeMode, type ThemeToggleProps } from "./ThemeToggle";
 export { ToggleSwitch, type ToggleSwitchProps } from "./ToggleSwitch";
 export { Tag, type TagProps } from "./Tag";

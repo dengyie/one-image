@@ -36,6 +36,7 @@ export interface StudioTopBarProps {
   onThemeChange: (mode: ThemePreference, resolved: ResolvedTheme) => void
   onOpenCommandPalette: () => void
   onOpenShortcuts: () => void
+  onOpenSettings?: () => void
   onOpenHistory: () => void
   onOpenAuth: () => void
   onOpenProfile: () => void
@@ -79,6 +80,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   onThemeChange,
   onOpenCommandPalette,
   onOpenShortcuts,
+  onOpenSettings,
   onOpenHistory,
   onOpenAuth,
   onOpenProfile,
@@ -124,6 +126,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
     ? [
         { id: 'profile', label: '个人中心', icon: 'user', onClick: onOpenProfile },
         { id: 'history', label: '云端草稿与历史', icon: 'cloud', onClick: onOpenHistory },
+        ...(onOpenSettings ? [{ id: 'settings', label: '外观与背景设置', icon: 'settings' as const, onClick: onOpenSettings }] : []),
       ]
     : []
 
@@ -361,6 +364,19 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                 <UiIcon name="keyboard" size={15} />
               </button>
             </Tooltip>
+
+            {onOpenSettings && (
+              <Tooltip content="外观与背景设置" side="bottom">
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  aria-label="外观与背景设置"
+                  className="hidden sm:inline-flex p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                >
+                  <UiIcon name="settings" size={15} />
+                </button>
+              </Tooltip>
+            )}
 
             <div className="hidden sm:flex items-center">
               <ThemeToggle compact={hasImage} value={themeMode} onChange={onThemeChange} />
