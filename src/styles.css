@@ -303,11 +303,14 @@
   .oi-accent-pill {
     color: var(--oi-accent-text);
     background-color: var(--oi-accent-soft);
+    background-image: linear-gradient(var(--oi-scrim-bg), var(--oi-scrim-bg));
     border: 1px solid var(--oi-accent-border);
+    backdrop-filter: blur(10px) saturate(140%);
   }
 
   .oi-accent-pill:hover {
     background-color: var(--oi-accent-soft-hover);
+    background-image: linear-gradient(var(--oi-accent-soft), var(--oi-accent-soft));
   }
 
   .oi-accent-pill:focus-visible {
