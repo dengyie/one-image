@@ -230,4 +230,41 @@ describe('per-model edit-surface model name (editModelId)', () => {
     const form = calls[0]!.body as FormData
     expect(form.get('model')).toBe('gpt-image-2.5')
   })
+
+  it('forwards response_format to /images/edits when declared on the modelSpec', async () => {
+    const calls: { body: unknown }[] = []
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ body: init?.body })
+      return new Response(JSON.stringify({ data: [{ b64_json: png(64, 64).toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    await generateImages(
+      provider({
+        modelSpecs: [{
+          id: 'gpt-image-2.5',
+          dialect: 'openai-images',
+          sizes: ['1024x1024'],
+          fixedSizeNote: null,
+          edit: true,
+          editsStyle: 'multipart',
+          responseFormat: 'b64_json',
+          note: null,
+          timeoutMs: 90_000,
+        }],
+      }),
+      {
+        model: 'gpt-image-2.5',
+        prompt: 'p',
+        n: 1,
+        image: { mimeType: 'image/png', base64: REFERENCE.toString('base64') },
+      },
+      AbortSignal.timeout(5000),
+      fetchImpl
+    )
+    const form = calls[0]!.body as FormData
+    expect(form.get('response_format')).toBe('b64_json')
+  })
 })

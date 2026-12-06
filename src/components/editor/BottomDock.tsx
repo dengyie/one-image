@@ -84,6 +84,7 @@ export interface WatermarkToolContext {
   onEraseBrushSizeSelect: (size: number) => void
   onEraseModeSelect: (mode: SmartEraseMode) => void
   onClearEraseRegions: () => void
+  activeTab?: WatermarkTab
   onTabChange?: (tab: WatermarkTab) => void
 }
 
@@ -216,6 +217,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             onEraseBrushSizeSelect={watermark.onEraseBrushSizeSelect}
             onEraseModeSelect={watermark.onEraseModeSelect}
             onClearEraseRegions={watermark.onClearEraseRegions}
+            activeTab={watermark.activeTab}
             onTabChange={watermark.onTabChange}
           />
         )}

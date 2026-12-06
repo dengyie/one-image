@@ -7,6 +7,11 @@
     --canvas-bg: #eef0f3;
     --checker-a: #ffffff;
     --checker-b: #e2e6ec;
+    --oi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --oi-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+    --oi-dur-fast: 150ms;
+    --oi-dur-base: 200ms;
+    --oi-dur-slow: 320ms;
   }
 
   :root.dark {
@@ -114,10 +119,15 @@ input[type="range"]::-moz-range-thumb {
   background: rgba(113, 113, 122, 0.55);
 }
 
-/* Entrance animations replacing uninstalled tailwindcss-animate helpers */
+/* Symmetric entrance/exit motion & OneImage darkroom micro-animations */
 @keyframes oi-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes oi-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes oi-zoom-in {
@@ -125,31 +135,162 @@ input[type="range"]::-moz-range-thumb {
   to { opacity: 1; transform: scale(1); }
 }
 
+@keyframes oi-zoom-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+
+@keyframes oi-scale-pop {
+  from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 @keyframes oi-slide-up {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes oi-slide-down {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(12px); }
+}
+
 @keyframes oi-slide-right {
-  from { opacity: 0; transform: translateX(14px); }
+  from { opacity: 0; transform: translateX(18px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes oi-slide-right-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(18px); }
+}
+
+@keyframes oi-slide-left {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes oi-slide-left-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-18px); }
+}
+
+@keyframes oi-marching-ants {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -16; }
+}
+
+@keyframes oi-erase-scan {
+  0% { transform: translateY(-100%); opacity: 0.7; }
+  50% { opacity: 1; }
+  100% { transform: translateY(320%); opacity: 0.7; }
+}
+
+@keyframes oi-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes oi-indeterminate-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+@keyframes oi-gen-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.16), 0 0 24px -4px rgba(16, 185, 129, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.34), 0 0 36px 0 rgba(16, 185, 129, 0.3);
+  }
+}
+
+@keyframes oi-media-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
 .oi-fade-in {
-  animation: oi-fade-in 0.16s ease-out both;
+  animation: oi-fade-in var(--oi-dur-fast) ease-out both;
+}
+
+.oi-fade-out {
+  animation: oi-fade-out 130ms ease-in forwards;
 }
 
 .oi-zoom-in {
-  animation: oi-zoom-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: oi-zoom-in var(--oi-dur-fast) var(--oi-ease-out) both;
+}
+
+.oi-zoom-out {
+  animation: oi-zoom-out 130ms ease-in forwards;
+}
+
+.oi-scale-pop {
+  animation: oi-scale-pop var(--oi-dur-fast) var(--oi-ease-out) both;
 }
 
 .oi-slide-up {
-  animation: oi-slide-up 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: oi-slide-up var(--oi-dur-base) var(--oi-ease-out) both;
+}
+
+.oi-slide-down {
+  animation: oi-slide-down 140ms ease-in forwards;
 }
 
 .oi-slide-right {
-  animation: oi-slide-right 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: oi-slide-right var(--oi-dur-base) var(--oi-ease-out) both;
 }
+
+.oi-slide-right-out {
+  animation: oi-slide-right-out 140ms ease-in forwards;
+}
+
+.oi-slide-left {
+  animation: oi-slide-left var(--oi-dur-base) var(--oi-ease-out) both;
+}
+
+.oi-slide-left-out {
+  animation: oi-slide-left-out 140ms ease-in forwards;
+}
+
+.oi-marching-ants {
+  animation: oi-marching-ants 0.85s linear infinite;
+}
+
+.oi-erase-scan {
+  animation: oi-erase-scan 1.35s ease-in-out infinite;
+}
+
+.oi-toast-countdown {
+  transform-origin: left center;
+  animation: oi-toast-countdown var(--oi-toast-duration, 4200ms) linear forwards;
+}
+
+.oi-indeterminate-sweep {
+  animation: oi-indeterminate-sweep 1.5s ease-in-out infinite;
+}
+
+.oi-gen-glow {
+  animation: oi-gen-glow 2.4s ease-in-out infinite;
+}
+
+.oi-media-reveal {
+  animation: oi-media-reveal var(--oi-dur-slow) var(--oi-ease-out) both;
+}
+
+.oi-stagger-1 { animation-delay: 40ms; }
+.oi-stagger-2 { animation-delay: 80ms; }
+.oi-stagger-3 { animation-delay: 120ms; }
+.oi-stagger-4 { animation-delay: 160ms; }
 
 /* ---- Generation wait state (ImageGenModal / VideoGenModal) ---- */
 @keyframes generation-shimmer-sweep {
@@ -194,13 +335,26 @@ input[type="range"]::-moz-range-thumb {
 
 @media (prefers-reduced-motion: reduce) {
   .oi-fade-in,
+  .oi-fade-out,
   .oi-zoom-in,
+  .oi-zoom-out,
+  .oi-scale-pop,
   .oi-slide-up,
+  .oi-slide-down,
   .oi-slide-right,
+  .oi-slide-right-out,
+  .oi-slide-left,
+  .oi-slide-left-out,
+  .oi-marching-ants,
+  .oi-erase-scan,
+  .oi-toast-countdown,
+  .oi-indeterminate-sweep,
+  .oi-gen-glow,
+  .oi-media-reveal,
   .generation-shimmer,
   .generation-sparkle,
   .generation-stage-icon,
   .generation-stage-label {
-    animation: none;
+    animation: none !important;
   }
 }

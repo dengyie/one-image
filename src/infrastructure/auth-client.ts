@@ -49,9 +49,9 @@ export async function loginUser(account: string, password: string): Promise<{ ok
       credentials: 'include',
       body: JSON.stringify({ account, password }),
     })
-    const data = await res.json()
+    const data = await res.json().catch(() => ({}))
     if (!res.ok) {
-      return { ok: false, message: data.message || '登录失败' }
+      return { ok: false, message: data.message || `登录失败（HTTP ${res.status}）` }
     }
     return { ok: true, user: data.user }
   } catch (err: any) {
@@ -92,9 +92,9 @@ export async function registerUser(
       credentials: 'include',
       body: JSON.stringify({ username, email, password, email_code: emailCode, nickname }),
     })
-    const data = await res.json()
+    const data = await res.json().catch(() => ({}))
     if (!res.ok) {
-      return { ok: false, message: data.message || '注册失败' }
+      return { ok: false, message: data.message || `注册失败（HTTP ${res.status}）` }
     }
     return { ok: true, user: data.user }
   } catch (err: any) {

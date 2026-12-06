@@ -248,13 +248,13 @@ export const VideoGenModal: React.FC<VideoGenModalProps> = ({ isOpen, onClose, o
             )}
 
             {result && resultUrlRef.current && (
-              <div className="space-y-2">
+              <div className="oi-media-reveal space-y-2">
                 <video
                   src={resultUrlRef.current}
                   controls
                   autoPlay
                   loop
-                  className="w-full rounded-xl bg-black border border-zinc-200 dark:border-zinc-800"
+                  className="w-full rounded-xl bg-black border border-zinc-200 dark:border-zinc-800 shadow-sm"
                 />
                 <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
                   <span className="font-mono">

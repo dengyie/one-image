@@ -168,7 +168,17 @@ export async function runLamaTiling(
   }
 
   const rgba = new Uint8Array(pixelCount * 4)
-  rgba.set(paddedOut.subarray(0, pixelCount * 4))
+  if (paddedW === width) {
+    rgba.set(paddedOut.subarray(0, pixelCount * 4))
+  } else {
+    // paddedOut rows have stride paddedW * 4, whereas rgba has stride width * 4.
+    const rowBytes = width * 4
+    const paddedRowBytes = paddedW * 4
+    for (let y = 0; y < height; y++) {
+      const srcStart = y * paddedRowBytes
+      rgba.set(paddedOut.subarray(srcStart, srcStart + rowBytes), y * rowBytes)
+    }
+  }
   return { rgba, ms: Math.round(performance.now() - started), tiles }
 }
 
@@ -264,17 +274,24 @@ export class LamaProcessPool {
           // the common failure on the memory-starved host), so the wait must
           // settle on exit too — otherwise this loop hangs forever exactly
           // when it should be retrying.
+          const cleanup = () => {
+            child.off('message', onWarm)
+            child.off('exit', onExit)
+          }
           const onWarm = (message: unknown) => {
             const type = (message as { type?: string })?.type
             if (type === 'warmed') {
-              child.off('exit', onExit)
+              cleanup()
               resolve()
             } else if (type === 'warm_failed') {
-              child.off('exit', onExit)
+              cleanup()
               reject(new Error(String((message as { error?: string })?.error ?? 'warm failed')))
             }
           }
-          const onExit = () => reject(new Error('lama child exited during warm'))
+          const onExit = () => {
+            cleanup()
+            reject(new Error('lama child exited during warm'))
+          }
           child.on('message', onWarm)
           child.on('exit', onExit)
           child.send({ type: 'warm' })
@@ -393,14 +410,22 @@ export class LamaProcessPool {
       })
       // Wait for the handshake: the child answers once its event loop is up.
       await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          wrapped.off('message', onReady)
+          wrapped.off('exit', onStartExit)
+        }
         const onReady = (message: unknown) => {
           if ((message as { type?: string })?.type === 'ready') {
-            wrapped.off('message', onReady)
+            cleanup()
             resolve()
           }
         }
+        const onStartExit = (code: unknown) => {
+          cleanup()
+          reject(new Error(`lama child exited on start (code ${String(code)})`))
+        }
         wrapped.on('message', onReady)
-        wrapped.on('exit', (code: unknown) => reject(new Error(`lama child exited on start (code ${String(code)})`)))
+        wrapped.on('exit', onStartExit)
         wrapped.send({ type: 'ping' })
       })
       this.child = wrapped

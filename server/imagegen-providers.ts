@@ -168,8 +168,13 @@ const MAX_UPSTREAM_ERROR_BYTES = 64 * 1024
 // Streams the body under a hard byte cap; returns an empty buffer when the
 // cap trips (callers decide whether that is an error or a truncated error
 // message).
-async function readBodyCapped(response: Response, capBytes: number): Promise<Buffer> {
-  const declaredLength = Number(response.headers.get('content-length'))
+async function readBodyCapped(
+  response: Response,
+  capBytes: number,
+  options?: { allowPartialOnError?: boolean }
+): Promise<Buffer> {
+  const rawLength = response.headers.get('content-length')
+  const declaredLength = rawLength !== null && rawLength.trim() !== '' ? Number(rawLength) : NaN
   if (Number.isFinite(declaredLength) && declaredLength > capBytes) {
     void response.body?.cancel().catch(() => {})
     return Buffer.alloc(0)
@@ -187,14 +192,15 @@ async function readBodyCapped(response: Response, capBytes: number): Promise<Buf
       }
       chunks.push(Buffer.from(chunk as Uint8Array))
     }
-  } catch {
-    // Partial read (abort/reset): surface what arrived.
+  } catch (err) {
+    if (!options?.allowPartialOnError) throw err
+    // Partial read for best-effort upstream error reporting only.
   }
   return Buffer.concat(chunks)
 }
 
 async function readUpstreamError(response: Response): Promise<string> {
-  const text = (await readBodyCapped(response, MAX_UPSTREAM_ERROR_BYTES)).toString('utf8')
+  const text = (await readBodyCapped(response, MAX_UPSTREAM_ERROR_BYTES, { allowPartialOnError: true })).toString('utf8')
   try {
     const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string }
     if (typeof parsed.error === 'string') return truncate(parsed.error, 300)
@@ -286,14 +292,47 @@ async function upstreamFetch(fetchImpl: typeof fetch, url: string, init: Request
 // n itself is capped at 4 by the route.
 const FANOUT_LIMIT = 3
 
+const MAX_MEDIA_REDIRECTS = 5
+
+async function fetchMediaWithSafeRedirects(
+  initialUrl: URL,
+  provider: ImagegenProviderConfig,
+  kind: '图片' | '视频',
+  signal: AbortSignal,
+  fetchImpl: typeof fetch
+): Promise<Response> {
+  const baseOrigin = new URL(provider.baseUrl).origin
+  let currentUrl = initialUrl
+  for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop++) {
+    // Caller already validated `initialUrl` via `resolveMediaUrl` (which allows
+    // configured private/mesh `baseUrl` & `mediaOrigin`); every subsequent 3xx
+    // hop is validated via `assertSafeImageUrl` before following.
+    const apiKey = currentUrl.origin === baseOrigin ? provider.apiKey : null
+    const response = await upstreamFetch(fetchImpl, currentUrl.toString(), {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      redirect: 'manual',
+      signal,
+    })
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location')
+      if (!location) return response
+      void response.body?.cancel().catch(() => {})
+      let nextUrl: URL
+      try {
+        nextUrl = new URL(location, currentUrl)
+      } catch {
+        throw new ImagegenUpstreamError(`上游返回的重定向${kind}地址无法解析`, 0, 502)
+      }
+      currentUrl = assertSafeImageUrl(nextUrl.toString(), provider, kind)
+      continue
+    }
+    return response
+  }
+  throw new ImagegenUpstreamError(`下载生成${kind}失败：重定向次数过多`, 0, 502)
+}
+
 async function fetchImageBytes(url: URL, provider: ImagegenProviderConfig, signal: AbortSignal, fetchImpl: typeof fetch): Promise<GeneratedImage> {
-  // The key stays on the operator's own upstream host; third-party CDN hosts
-  // and the media origin get an unauthenticated download.
-  const apiKey = url.origin === new URL(provider.baseUrl).origin ? provider.apiKey : null
-  const response = await upstreamFetch(fetchImpl, url.toString(), {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-    signal,
-  })
+  const response = await fetchMediaWithSafeRedirects(url, provider, '图片', signal, fetchImpl)
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
       throw new ImagegenUpstreamError(`下载生成结果失败：上游媒体链接拒绝访问（HTTP ${response.status}）`, response.status, 502)
@@ -312,11 +351,7 @@ function mimeOf(contentType: string | null | undefined): string {
 // Video download path: same guards as the image one, a larger byte ceiling and
 // a container-sniffed mime instead of image dimensions.
 async function fetchVideoBytes(url: URL, provider: ImagegenProviderConfig, signal: AbortSignal, fetchImpl: typeof fetch): Promise<VideoGenResult> {
-  const apiKey = url.origin === new URL(provider.baseUrl).origin ? provider.apiKey : null
-  const response = await upstreamFetch(fetchImpl, url.toString(), {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-    signal,
-  })
+  const response = await fetchMediaWithSafeRedirects(url, provider, '视频', signal, fetchImpl)
   if (!response.ok) {
     throw new ImagegenUpstreamError(`下载生成视频失败：HTTP ${response.status}`, response.status, 502)
   }
@@ -574,6 +609,7 @@ async function editOpenAIImages(
       prompt: params.prompt,
       n: params.n,
       ...(params.size ? { size: params.size } : {}),
+      ...(spec.responseFormat ? { response_format: spec.responseFormat } : {}),
       image: {
         url: `data:${image.mimeType};base64,${image.base64}`,
         type: 'image_url',
@@ -586,6 +622,7 @@ async function editOpenAIImages(
     form.set('prompt', params.prompt)
     form.set('n', String(params.n))
     if (params.size) form.set('size', params.size)
+    if (spec.responseFormat) form.set('response_format', spec.responseFormat)
     const bytes = new Uint8Array(Buffer.from(image.base64, 'base64'))
     form.set('image', new Blob([bytes], { type: image.mimeType }), `reference.${extensionOf(image.mimeType)}`)
     // Only the key is set by hand: fetch writes the multipart boundary itself.

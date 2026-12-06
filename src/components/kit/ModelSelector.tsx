@@ -1,6 +1,7 @@
 // Source: awesome-ui llms.txt #13
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { UiIcon } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
 
 export interface ModelOption {
   id: string;
@@ -52,6 +53,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
     );
   }, [models, searchQuery]);
 
+  useEscapeHandler(isOpen, () => setIsOpen(false));
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
@@ -61,16 +64,11 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         setIsOpen(false);
       }
     };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
-    };
     if (isOpen) {
       document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("keydown", handleKeyDown);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
@@ -89,7 +87,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-all shadow-sm ${
+        className={`w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shadow-sm ${
           disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
         }`}
         aria-haspopup="listbox"
@@ -122,7 +120,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
       </button>
 
       {isOpen && (
-        <div className="oi-zoom-in absolute left-0 mt-1.5 min-w-full w-80 max-w-[calc(100vw-3rem)] max-h-80 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl z-40 flex flex-col">
+        <div className="oi-scale-pop absolute left-0 mt-1.5 min-w-full w-80 max-w-[calc(100vw-3rem)] max-h-80 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl z-40 flex flex-col">
           {showSearch && (
             <div className="p-2 border-b border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center gap-2 px-2 py-1 rounded-lg bg-zinc-100/80 dark:bg-zinc-800/80">

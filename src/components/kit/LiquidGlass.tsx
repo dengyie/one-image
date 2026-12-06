@@ -64,43 +64,69 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
   const maxTilt = numOr(maxTiltProp, 4, 0, 90);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const glareRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const latestPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive && !enableTilt) return;
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height || rect.width <= 0 || rect.height <= 0) return;
-
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const gxPercent = ((x / rect.width) * 100).toFixed(1);
-    const gyPercent = ((y / rect.height) * 100).toFixed(1);
-
-    if (interactive && glareRef.current) {
-      glareRef.current.style.opacity = glareOpacity.toString();
-      glareRef.current.style.background = `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.2) 35%, transparent 65%)`;
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
     }
+    latestPointerRef.current = { x: e.clientX, y: e.clientY };
+    if (rafRef.current !== null) return;
 
-    if (enableTilt && variant !== "sidebar") {
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-      const ry = ((x - centerX) / centerX) * maxTilt;
-      const rx = -((y - centerY) / centerY) * maxTilt;
-      el.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-1px)`;
-      el.style.transition = "transform 0.1s ease-out";
-    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const el = containerRef.current;
+      const pt = latestPointerRef.current;
+      if (!el || !pt) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.width <= 0 || rect.height <= 0) return;
+
+      const x = pt.x - rect.left;
+      const y = pt.y - rect.top;
+
+      const gxPercent = ((x / rect.width) * 100).toFixed(1);
+      const gyPercent = ((y / rect.height) * 100).toFixed(1);
+
+      if (interactive && glareRef.current) {
+        glareRef.current.style.opacity = glareOpacity.toString();
+        glareRef.current.style.background = `radial-gradient(circle at ${gxPercent}% ${gyPercent}%, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.2) 35%, transparent 65%)`;
+      }
+
+      if (enableTilt && variant !== "sidebar") {
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        const ry = ((x - centerX) / centerX) * maxTilt;
+        const rx = -((y - centerY) / centerY) * maxTilt;
+        el.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-1px)`;
+        el.style.transition = "transform 0.1s ease-out, box-shadow 0.3s ease";
+      }
+    });
   };
 
   const handlePointerLeave = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     if (glareRef.current) {
       glareRef.current.style.opacity = "0";
     }
     const el = containerRef.current;
-    if (el) {
+    if (el && enableTilt) {
       el.style.transform = "";
-      el.style.transition = "transform 0.4s cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transition = "transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease";
     }
   };
 
@@ -125,7 +151,7 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       onPointerLeave={handlePointerLeave}
       onClick={onClick}
       style={style}
-      className={`liquid-glass-pane group relative ${overflowVisible ? "overflow-visible" : "overflow-hidden"} text-[#1d1d1f] dark:text-[#f5f5f7] select-none transition-all duration-300 ${variantClasses} ${intensityClasses}
+      className={`liquid-glass-pane relative ${overflowVisible ? "overflow-visible" : "overflow-hidden"} text-[#1d1d1f] dark:text-[#f5f5f7] select-none transition-shadow duration-300 ${variantClasses} ${intensityClasses}
         bg-white/65 dark:bg-[#16181d]/65
         contrast-more:bg-white contrast-more:dark:bg-[#16181d] contrast-more:backdrop-blur-none
         motion-reduce:transform-none motion-reduce:transition-none

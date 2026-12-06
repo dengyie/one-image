@@ -21,12 +21,12 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, side = "top", childre
   const id = useId();
 
   return (
-    <span className={`group relative inline-flex ${className}`} aria-describedby={id}>
+    <span className={`group/tooltip relative inline-flex ${className}`} aria-describedby={id}>
       {children}
       <span
         id={id}
         role="tooltip"
-        className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 dark:bg-zinc-100 dark:text-zinc-900 ${SIDE_CLASS[side]}`}
+        className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition-[opacity,transform] duration-150 delay-150 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100 dark:bg-zinc-100 dark:text-zinc-900 ${SIDE_CLASS[side]}`}
       >
         {content}
       </span>

@@ -186,10 +186,11 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredList.map((item) => (
+            {filteredList.map((item, idx) => (
               <div
                 key={`${item.source}_${item.id}`}
-                className="group relative flex gap-3.5 p-3 rounded-2xl bg-zinc-50/90 hover:bg-zinc-100/90 dark:bg-zinc-800/50 dark:hover:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/60 transition-all shadow-xs"
+                style={idx < 8 ? { animationDelay: `${Math.min(idx, 5) * 35}ms` } : undefined}
+                className="oi-slide-up group relative flex gap-3.5 p-3 rounded-2xl bg-zinc-50/90 hover:bg-zinc-100/90 dark:bg-zinc-800/50 dark:hover:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/60 hover:border-emerald-400/50 dark:hover:border-emerald-500/40 transition-colors shadow-xs"
               >
                 {/* Thumbnail */}
                 <button

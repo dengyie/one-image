@@ -5,6 +5,7 @@ import { renderEditor, schedulePreview, planRenderDimensions, PREVIEW_MAX_EDGE, 
 import { createBrowserCanvasFactory } from '../../infrastructure/editor-canvas'
 import { mapPointerToSource, mapSourceRectToViewport, createCropGesture, updateCropGesture, computeCursorAnchoredPan, clampZoom, isNearActualSize, type CropHandle, type CropGesture } from '../image-editor-model'
 import { resolveSwitchDirection, type SwitchDirection } from '../../application/document-switch'
+import { useEscapeHandler } from '../../application/escape-stack'
 import type { ActiveTool } from './BottomDock'
 import type { MarkupMode } from './SubToolbars/MarkupSubToolbar'
 import type { MosaicType, MosaicShape } from './SubToolbars/MosaicSubToolbar'
@@ -69,6 +70,8 @@ interface CanvasViewportProps {
   docKey?: string | null
   /** Gesture hint for the pending switch: slide direction, or open fade. */
   switchHint?: CanvasSwitchHint | null
+  /** Renders a non-blocking emerald scan sweep while smart-erase runs. */
+  isSmartErasing?: boolean
 }
 
 /** Direction the viewport should animate toward for the next document. */
@@ -109,6 +112,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onAddAnnotation,
   docKey = null,
   switchHint = null,
+  isSmartErasing = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -134,6 +138,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     screenY: number
     text: string
   } | null>(null)
+
+  useEscapeHandler(Boolean(activeTextInput), () => setActiveTextInput(null))
 
   // Active crop gesture
   const cropGestureRef = useRef<CropGesture | null>(null)
@@ -906,6 +912,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
         {/* Master rendered canvas */}
         <canvas ref={canvasRef} className="block relative z-10 max-w-none" />
+        {isSmartErasing && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-25 overflow-hidden">
+            <div className="oi-erase-scan h-1/3 w-full bg-gradient-to-b from-transparent via-emerald-400/25 to-transparent border-b border-emerald-400/50" />
+          </div>
+        )}
         {switchFx?.snapshot && (
           <canvas
             key={switchFx.token}
@@ -1000,6 +1011,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray="4 4"
+                        className="oi-marching-ants"
                       />
                     </>
                   )}
@@ -1021,6 +1033,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                       stroke="#34d399"
                       strokeWidth={1.5}
                       strokeDasharray="4 4"
+                      className="oi-marching-ants"
                     />
                   ) : (
                     <polyline
@@ -1045,6 +1058,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 stroke="#22c55e"
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
+                className="oi-marching-ants"
               />
             )}
             {currentStroke.mode === 'erase-rect' && (currentStroke.canvasRect || currentStroke.rect) && (
@@ -1057,6 +1071,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 stroke="#34d399"
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
+                className="oi-marching-ants"
               />
             )}
           </svg>
@@ -1127,10 +1142,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       {activeTextInput && (
         <div
           style={{
-            left: `${typeof window !== 'undefined' ? Math.min(Math.max(16, activeTextInput.screenX), Math.max(16, window.innerWidth - 260)) : activeTextInput.screenX}px`,
+            left: `${typeof window !== 'undefined' ? Math.min(Math.max(16, activeTextInput.screenX), Math.max(16, window.innerWidth - 280)) : activeTextInput.screenX}px`,
             top: `${typeof window !== 'undefined' ? Math.min(Math.max(72, activeTextInput.screenY), Math.max(72, window.innerHeight - 96)) : activeTextInput.screenY}px`,
           }}
-          className="oi-zoom-in fixed z-50 -translate-y-1/2 flex items-center gap-1.5 p-1.5 rounded-xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-200 dark:border-zinc-700 shadow-2xl"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="oi-scale-pop fixed z-50 -translate-y-1/2 flex items-center gap-1.5 p-1.5 rounded-xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-2xl border border-zinc-200 dark:border-zinc-700 shadow-2xl"
         >
           <input
             autoFocus
@@ -1141,17 +1158,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               setActiveTextInput((prev) => (prev ? { ...prev, text: e.target.value } : null))
             }
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleCommitText()
-              if (e.key === 'Escape') setActiveTextInput(null)
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                e.stopPropagation()
+                handleCommitText()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setActiveTextInput(null)
+              }
             }}
             className="px-2.5 py-1 text-sm bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg border border-zinc-200 dark:border-zinc-700 outline-none focus:border-emerald-500 w-44"
           />
           <button
             type="button"
             onClick={handleCommitText}
-            className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold rounded-lg"
+            className="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-semibold rounded-lg cursor-pointer"
           >
             完成
+          </button>
+          <button
+            type="button"
+            aria-label="取消输入"
+            onClick={() => setActiveTextInput(null)}
+            className="px-2 py-1 text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+          >
+            取消
           </button>
         </div>
       )}

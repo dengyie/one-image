@@ -1,6 +1,8 @@
 // Source: awesome-ui llms.txt #71
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import { UiIcon } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
+import { usePresence } from "../../application/use-presence";
 
 export interface ModalProps {
   open: boolean;
@@ -40,32 +42,29 @@ export const Modal: React.FC<ModalProps> = ({
   panelClassName = "",
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const { mounted, exiting } = usePresence(open, 140);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && dismissible) onClose?.();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, dismissible, onClose]);
+  useEscapeHandler(open && dismissible, () => onClose?.());
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center p-4 select-text ${className}`}
       onMouseDown={(event) => {
-        if (dismissible && panelRef.current && !panelRef.current.contains(event.target as Node)) onClose?.();
+        if (dismissible && open && panelRef.current && !panelRef.current.contains(event.target as Node)) onClose?.();
       }}
     >
-      <div aria-hidden="true" className="oi-fade-in absolute inset-0 bg-zinc-950/60 backdrop-blur-sm" />
+      <div
+        aria-hidden="true"
+        className={`${exiting ? "oi-fade-out" : "oi-fade-in"} absolute inset-0 bg-zinc-950/60 backdrop-blur-sm`}
+      />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`oi-zoom-in relative flex max-h-[88vh] w-full ${SIZE_CLASSES[size]} flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 ${panelClassName}`}
+        className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} relative flex max-h-[88vh] w-full ${SIZE_CLASSES[size]} flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 ${panelClassName}`}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
           <div className="min-w-0">
@@ -79,7 +78,7 @@ export const Modal: React.FC<ModalProps> = ({
               type="button"
               aria-label="关闭"
               onClick={onClose}
-              className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
             >
               <UiIcon name="x" size={16} />
             </button>

@@ -44,7 +44,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
 
   return (
     <div
-      className={`flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 ${className}`}
+      className={`flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs transition-colors focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 ${className}`}
     >
       <UiIcon name="search" size={13} className="shrink-0 text-zinc-400" />
       <input

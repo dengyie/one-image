@@ -1,6 +1,8 @@
 // Source: awesome-ui llms.txt #46
-import React, { useEffect } from "react";
+import React from "react";
 import { UiIcon } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
+import { usePresence } from "../../application/use-presence";
 
 export interface SideDrawerProps {
   isOpen: boolean;
@@ -33,32 +35,33 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
   children,
   className = "",
 }) => {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose?.();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  const { mounted, exiting } = usePresence(isOpen, 140);
 
-  if (!isOpen) return null;
+  useEscapeHandler(isOpen, () => onClose?.());
+
+  if (!mounted) return null;
+
+  const panelAnim =
+    side === "left"
+      ? exiting
+        ? "oi-slide-left-out"
+        : "oi-slide-left"
+      : exiting
+      ? "oi-slide-right-out"
+      : "oi-slide-right";
 
   return (
     <div className={`fixed inset-0 z-50 flex select-text ${className}`}>
       <div
-        className="oi-fade-in absolute inset-0 bg-zinc-950/55 backdrop-blur-xs"
+        className={`${exiting ? "oi-fade-out" : "oi-fade-in"} absolute inset-0 bg-zinc-950/55 backdrop-blur-xs`}
         aria-hidden="true"
-        onClick={() => onClose?.()}
+        onClick={() => isOpen && onClose?.()}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`oi-slide-right relative z-10 flex h-full w-full ${SIZE_CLASS[size]} flex-col border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 ${
+        className={`${panelAnim} relative z-10 flex h-full w-full ${SIZE_CLASS[size]} flex-col border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 ${
           side === "right" ? "ml-auto border-l" : "mr-auto border-r"
         }`}
       >
@@ -73,7 +76,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
             type="button"
             onClick={() => onClose?.()}
             aria-label="关闭抽屉"
-            className="shrink-0 rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="shrink-0 rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
           >
             <UiIcon name="x" size={16} />
           </button>

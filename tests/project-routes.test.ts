@@ -352,4 +352,56 @@ describe('Project routes', () => {
 
     appDb.close()
   })
+
+  it('rejects non-string payloads, path-like ids, and negative dimensions with 400', async () => {
+    const { app, appDb, mailer } = createTestApp()
+    const reg = await registerViaEmailCode(app, appDb.db, mailer, {
+      username: 'validator', email: 'validator@example.com', password: 'password123',
+    })
+    const token = sessionTokenFrom(reg)
+
+    const nonStringTitle = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        title: { bad: true },
+        original_filename: 'a.png',
+        thumbnail_data: 'data:image/png;base64,a',
+        state_json: '{}',
+      },
+    })
+    expect(nonStringTitle.statusCode).toBe(400)
+
+    const badId = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        id: '../escape',
+        title: 't',
+        original_filename: 'a.png',
+        thumbnail_data: 'data:image/png;base64,a',
+        state_json: '{}',
+      },
+    })
+    expect(badId.statusCode).toBe(400)
+
+    const badDims = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        title: 't',
+        original_filename: 'a.png',
+        dimensions_width: -10,
+        dimensions_height: 100,
+        thumbnail_data: 'data:image/png;base64,a',
+        state_json: '{}',
+      },
+    })
+    expect(badDims.statusCode).toBe(400)
+
+    appDb.close()
+  })
 })

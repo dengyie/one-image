@@ -41,9 +41,9 @@ export const StreamingProgressBar: React.FC<StreamingProgressBarProps> = ({
         className="h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"
       >
         {indeterminate ? (
-          <div className={`h-full w-1/3 rounded-full ${barColor} animate-pulse`} />
+          <div className={`oi-indeterminate-sweep h-full w-1/3 rounded-full ${barColor}`} />
         ) : (
-          <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${clamped}%` }} />
+          <div className={`h-full rounded-full transition-[width] duration-300 ease-out ${barColor}`} style={{ width: `${clamped}%` }} />
         )}
       </div>
     </div>

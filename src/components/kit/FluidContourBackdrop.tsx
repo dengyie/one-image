@@ -26,7 +26,6 @@ uniform vec2 u_res;
 uniform float u_time;
 uniform vec2 u_mouse;
 uniform vec3 u_ink;
-uniform vec3 u_paper;
 
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -100,20 +99,25 @@ void main() {
 }
 `;
 
-// Module-level defaults: a fresh array literal per render would change the
-// effect deps identity every parent render and rebuild the WebGL context.
+// Module-level defaults: avoid allocating fresh tuple defaults per render.
 const DEFAULT_INK_COLOR: [number, number, number] = [0.17, 0.23, 0.19];
-const DEFAULT_PAPER_COLOR: [number, number, number] = [0.98, 0.98, 0.96];
 
 export const FluidContourBackdrop: React.FC<FluidContourBackdropProps> = ({
   inkColor = DEFAULT_INK_COLOR,
-  paperColor = DEFAULT_PAPER_COLOR,
   speed = 0.035,
   interactive = true,
   className = "",
   style,
 }) => {
+  const [inkR, inkG, inkB] = inkColor;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inkRef = useRef<[number, number, number]>([inkR, inkG, inkB]);
+  const redrawRef = useRef<(() => void) | null>(null);
+  inkRef.current = [inkR, inkG, inkB];
+
+  useEffect(() => {
+    redrawRef.current?.();
+  }, [inkR, inkG, inkB]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -174,10 +178,8 @@ export const FluidContourBackdrop: React.FC<FluidContourBackdropProps> = ({
       const uTime = gl.getUniformLocation(prog, "u_time");
       const uMouse = gl.getUniformLocation(prog, "u_mouse");
       const uInk = gl.getUniformLocation(prog, "u_ink");
-      const uPaper = gl.getUniformLocation(prog, "u_paper");
 
-      gl.uniform3fv(uInk, inkColor);
-      gl.uniform3fv(uPaper, paperColor);
+      gl.uniform3fv(uInk, inkRef.current);
 
       const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
       const scale = Math.min(dpr, 2) * 0.75;
@@ -227,10 +229,12 @@ export const FluidContourBackdrop: React.FC<FluidContourBackdropProps> = ({
       const draw = () => {
         mouse.x += (mouse.tx - mouse.x) * 0.06;
         mouse.y += (mouse.ty - mouse.y) * 0.06;
+        gl.uniform3fv(uInk, inkRef.current);
         gl.uniform1f(uTime, t);
         gl.uniform2f(uMouse, mouse.x, mouse.y);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
+      redrawRef.current = draw;
 
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
@@ -269,6 +273,7 @@ export const FluidContourBackdrop: React.FC<FluidContourBackdropProps> = ({
       start();
 
       return () => {
+        redrawRef.current = null;
         stop();
         window.removeEventListener("pointermove", onPointerMove);
         document.documentElement.removeEventListener("pointerleave", onPointerLeave);
@@ -285,7 +290,7 @@ export const FluidContourBackdrop: React.FC<FluidContourBackdropProps> = ({
     } catch {
       // Graceful fallback if WebGL is unavailable
     }
-  }, [inkColor, paperColor, speed, interactive]);
+  }, [speed, interactive]);
 
   return (
     <canvas

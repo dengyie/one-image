@@ -203,6 +203,20 @@ export function registerAuthRoutes(app: FastifyInstance, db: DatabaseSync, optio
         message: '请先获取邮箱验证码',
       })
     }
+
+    // Check username uniqueness before consuming the single-use email code so
+    // a colliding username does not force the user to wait and re-request a
+    // new OTP (while consumed-code replay checks still surface after).
+    const conflict = db
+      .prepare('SELECT 1 FROM users WHERE username = ? LIMIT 1')
+      .get(cleanUsername)
+    if (conflict) {
+      return reply.status(409).send({
+        error: 'user_exists',
+        message: '用户名或邮箱已被注册',
+      })
+    }
+
     const codeResult = verifyEmailCode(db, cleanEmail, String(email_code))
     if (codeResult !== 'ok') {
       const errorCodes = {

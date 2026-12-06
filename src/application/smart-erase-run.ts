@@ -40,23 +40,29 @@ export async function runErasePipeline(input: EraseRunInput): Promise<EraseRunOu
   // the unstripped state through the same transform pipeline.
   const snapshot = await exportEditor(decodedSource, state, factory, 'image/png', 1)
   const bitmap = await createImageBitmap(snapshot)
-  const { width, height } = bitmap
-  // The AI pipeline pads to 512-aligned tiles internally; an unbounded
-  // source (a 25MB PNG can be 10000px wide) would blow the WASM linear
-  // memory. The guard applies to every filler so the limit stays one rule.
-  if (Math.max(width, height) > SMART_ERASE_MAX_EDGE) {
-    bitmap.close()
-    throw new Error(`图片最大边 ${Math.max(width, height)}px 超过消除上限 ${SMART_ERASE_MAX_EDGE}px，请先裁剪或缩放`)
-  }
-
   const makeCanvas = () => factory.create(width, height)
   const ctxOf = (canvas: ReturnType<typeof factory.create>) =>
     canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+  let width = 0
+  let height = 0
+  let imageCanvas: ReturnType<typeof factory.create>
+  let imageData: ImageData
+  try {
+    width = bitmap.width
+    height = bitmap.height
+    // The AI pipeline pads to 512-aligned tiles internally; an unbounded
+    // source (a 25MB PNG can be 10000px wide) would blow the WASM linear
+    // memory. The guard applies to every filler so the limit stays one rule.
+    if (Math.max(width, height) > SMART_ERASE_MAX_EDGE) {
+      throw new Error(`图片最大边 ${Math.max(width, height)}px 超过消除上限 ${SMART_ERASE_MAX_EDGE}px，请先裁剪或缩放`)
+    }
 
-  const imageCanvas = makeCanvas()
-  ctxOf(imageCanvas).drawImage(bitmap, 0, 0)
-  bitmap.close()
-  const imageData = ctxOf(imageCanvas).getImageData(0, 0, width, height)
+    imageCanvas = makeCanvas()
+    ctxOf(imageCanvas).drawImage(bitmap, 0, 0)
+    imageData = ctxOf(imageCanvas).getImageData(0, 0, width, height)
+  } finally {
+    bitmap.close()
+  }
 
   // Model mask: crisp white-on-black regions.
   const maskCanvas = makeCanvas()

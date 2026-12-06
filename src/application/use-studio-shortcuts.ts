@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { shouldHandleCanvasShortcut, isEditableTarget } from './studio-shortcuts'
+import { getEscapeStackDepth } from './escape-stack'
 
 export interface UseStudioShortcutsOptions {
   hasFile: boolean
@@ -48,6 +49,9 @@ export function useStudioShortcuts({
       }
 
       if (e.key === 'Escape') {
+        if (getEscapeStackDepth() > 0 || e.defaultPrevented) {
+          return
+        }
         if (onCloseTopOverlay()) {
           e.preventDefault()
           return
@@ -116,9 +120,11 @@ export function useStudioShortcuts({
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onCompareEnd)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onCompareEnd)
     }
   }, [
     hasFile,

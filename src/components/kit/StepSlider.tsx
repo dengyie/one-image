@@ -24,9 +24,12 @@ export const StepSlider: React.FC<StepSliderProps> = ({
   className = "",
 }) => {
   const count = steps.length;
-  const lastIndex = count - 1;
-  const ratio = count > 1 ? value / lastIndex : 0;
+  const lastIndex = Math.max(0, count - 1);
+  const safeValue = count > 0 ? Math.min(lastIndex, Math.max(0, value)) : 0;
+  const ratio = count > 1 ? safeValue / lastIndex : 0;
   const highlightIndex = highlightFrom === undefined ? lastIndex + 1 : highlightFrom;
+  const trackInsetPct = count > 1 ? (0.5 / count) * 100 : 50;
+  const trackSpanPct = count > 1 ? ((count - 1) / count) * 100 : 0;
 
   return (
     <div className={`w-full ${className}`}>
@@ -35,32 +38,40 @@ export const StepSlider: React.FC<StepSliderProps> = ({
       )}
       <div
         role="slider"
-        tabIndex={disabled ? -1 : 0}
+        tabIndex={disabled || count === 0 ? -1 : 0}
         aria-label={label || "Step slider"}
         aria-valuemin={0}
         aria-valuemax={lastIndex}
-        aria-valuenow={value}
-        aria-valuetext={steps[value]}
+        aria-valuenow={safeValue}
+        aria-valuetext={steps[safeValue]}
         aria-disabled={disabled || undefined}
         onKeyDown={(event) => {
-          if (disabled) return;
-          if (event.key === "ArrowRight" && value < lastIndex) onChange?.(value + 1, steps[value + 1]);
-          if (event.key === "ArrowLeft" && value > 0) onChange?.(value - 1, steps[value - 1]);
+          if (disabled || count === 0) return;
+          if (event.key === "ArrowRight" && safeValue < lastIndex) onChange?.(safeValue + 1, steps[safeValue + 1]);
+          if (event.key === "ArrowLeft" && safeValue > 0) onChange?.(safeValue - 1, steps[safeValue - 1]);
           if (event.key === "Home") onChange?.(0, steps[0]);
           if (event.key === "End") onChange?.(lastIndex, steps[lastIndex]);
         }}
-        className="group relative flex cursor-pointer items-start pb-1 focus-visible:outline-none"
+        className="group/slider relative flex cursor-pointer items-start pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
       >
-        {/* Track aligned directly along the dot centerline */}
-        <span className="pointer-events-none absolute inset-x-3 top-1.5 h-1 -translate-y-1/2 rounded-full bg-zinc-200 dark:bg-zinc-700" />
-        {/* Filled portion */}
-        <span
-          className="pointer-events-none absolute left-3 top-1.5 h-1 -translate-y-1/2 rounded-full bg-emerald-500 transition-[width] duration-150"
-          style={{ width: `calc(${ratio} * (100% - 1.5rem))` }}
-        />
+        {/* Track aligned directly along stop centers */}
+        {count > 1 && (
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1.5 h-1 -translate-y-1/2 rounded-full bg-zinc-200 dark:bg-zinc-700"
+              style={{ left: `${trackInsetPct}%`, width: `${trackSpanPct}%` }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1.5 h-1 -translate-y-1/2 rounded-full bg-emerald-500 transition-[width] duration-150 ease-out"
+              style={{ left: `${trackInsetPct}%`, width: `${ratio * trackSpanPct}%` }}
+            />
+          </>
+        )}
         {/* Click targets + stops */}
         {steps.map((step, index) => {
-          const reached = index <= value;
+          const reached = index <= safeValue;
           const highlighted = index >= highlightIndex;
           return (
             <button
@@ -68,15 +79,17 @@ export const StepSlider: React.FC<StepSliderProps> = ({
               type="button"
               disabled={disabled}
               aria-label={step}
-              aria-pressed={index === value}
+              aria-pressed={index === safeValue}
               onClick={(event) => {
                 event.stopPropagation();
                 onChange?.(index, step);
               }}
-              className="relative z-10 flex flex-1 flex-col items-center focus-visible:outline-none"
+              className="relative z-10 flex flex-1 flex-col items-center focus-visible:outline-none cursor-pointer"
             >
               <span
-                className={`h-3 w-3 rounded-full border-2 transition-colors ${
+                className={`h-3 w-3 rounded-full border-2 transition-[background-color,border-color,transform] duration-150 ${
+                  index === safeValue ? "scale-110" : ""
+                } ${
                   reached
                     ? "border-emerald-500 bg-emerald-500"
                     : highlighted
@@ -85,8 +98,8 @@ export const StepSlider: React.FC<StepSliderProps> = ({
                 } ${disabled ? "opacity-50" : ""}`}
               />
               <span
-                className={`mt-1.5 whitespace-nowrap font-mono text-[10px] ${
-                  index === value
+                className={`mt-1.5 whitespace-nowrap font-mono text-[10px] transition-colors ${
+                  index === safeValue
                     ? "font-semibold text-emerald-600 dark:text-emerald-400"
                     : "text-zinc-500 dark:text-zinc-400"
                 }`}

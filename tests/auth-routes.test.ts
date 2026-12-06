@@ -474,4 +474,32 @@ describe('Auth routes', () => {
 
     appDb.close()
   })
+
+  it('does not burn the single-use OTP when username collides with an existing account', async () => {
+    const { app, appDb, mailer } = createTestApp()
+    await registerViaEmailCode(app, appDb.db, mailer, {
+      username: 'takenname', email: 'first@example.com', password: 'password123',
+    })
+
+    await app.inject({ method: 'POST', url: '/api/v1/auth/email-code', payload: { email: 'second@example.com' } })
+    const otp = mailer.outbox.at(-1)!.code
+
+    const collide = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'takenname', email: 'second@example.com', password: 'password123', email_code: otp },
+    })
+    expect(collide.statusCode).toBe(409)
+    expect(JSON.parse(collide.body).error).toBe('user_exists')
+
+    // The OTP issued for second@example.com must still succeed with a free username.
+    const retry = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { username: 'freename', email: 'second@example.com', password: 'password123', email_code: otp },
+    })
+    expect(retry.statusCode).toBe(201)
+
+    appDb.close()
+  })
 })

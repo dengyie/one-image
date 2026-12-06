@@ -142,7 +142,7 @@ export default function ColorPickerPopover({
             type="text"
             value={draft}
             onChange={(e) => onHexInput(e.target.value)}
-            className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 py-1 font-mono text-xs text-zinc-700 focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+            className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 py-1 font-mono text-xs text-zinc-700 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
             placeholder="#2563eb"
             aria-label="十六进制颜色值"
           />
@@ -153,7 +153,7 @@ export default function ColorPickerPopover({
             data-color-eyedropper
             title="从页面取色"
             onClick={() => onEyedropperClick?.()}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:bg-zinc-800"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800"
           >
             {EYEDROPPER_SVG}
           </button>

@@ -65,7 +65,7 @@ export default function EmptyStateStarter({
           type="button"
           data-empty-action
           onClick={() => onAction?.()}
-          className={`mt-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${ACTION_CLASS[actionVariant] || ACTION_CLASS.solid}`}
+          className={`mt-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${ACTION_CLASS[actionVariant] || ACTION_CLASS.solid}`}
         >
           {actionLabel}
         </button>

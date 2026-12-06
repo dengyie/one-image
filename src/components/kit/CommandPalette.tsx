@@ -1,6 +1,8 @@
 // Source: awesome-ui llms.txt #20
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { UiIcon, UiIconName } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
+import { usePresence } from "../../application/use-presence";
 
 export interface CommandItem {
   id: string;
@@ -53,15 +55,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   useEffect(() => setActiveIndex(0), [query]);
 
+  useEscapeHandler(isOpen, () => onClose?.());
+  const { mounted, exiting } = usePresence(isOpen, 130);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "ArrowDown") {
         e.preventDefault();
-        onClose?.();
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+        setActiveIndex((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setActiveIndex((i) => Math.max(0, i - 1));
@@ -78,20 +80,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen, filtered, activeIndex, onClose, onSelect]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   let lastGroup: string | undefined;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/40 backdrop-blur-sm"
-      onClick={onClose}
+      className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/45 backdrop-blur-sm`}
+      onClick={() => isOpen && onClose?.()}
       role="dialog"
       aria-modal="true"
       aria-label="命令面板"
     >
       <div
-        className={`oi-zoom-in w-full max-w-lg mx-4 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden ${className}`}
+        className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} w-full max-w-lg mx-4 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
@@ -133,14 +135,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       onClose?.();
                     }}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-left text-sm transition-colors ${
+                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-left text-sm transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
+                        ? "bg-emerald-50/90 dark:bg-emerald-950/40 text-zinc-900 dark:text-zinc-100"
                         : "text-zinc-700 dark:text-zinc-300"
                     }`}
                   >
                     {item.icon && (
-                      <span className="p-1 rounded-md bg-zinc-200/60 dark:bg-zinc-700/60 text-zinc-500 dark:text-zinc-400 shrink-0">
+                      <span className={`p-1 rounded-md shrink-0 ${
+                        isActive
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "bg-zinc-200/60 dark:bg-zinc-700/60 text-zinc-500 dark:text-zinc-400"
+                      }`}>
                         <UiIcon name={item.icon} size={14} />
                       </span>
                     )}

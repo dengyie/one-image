@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { createWriteStream, openAsBlob } from 'node:fs'
 import { mkdtemp, open, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { ProvenanceResult } from '../src/infrastructure/openai-provenance-adapter'
 import { matchesImageSignature } from '../src/application/file-policy'
@@ -59,7 +59,7 @@ export function registerProvenanceRoute(app: FastifyInstance, check: ProvenanceC
           return reply.code(400).send({ error: { code: 'invalid-input', retryable: false, message: 'JPEG, PNG, or WebP input required' } })
         }
         const directory = await mkdtemp(join(tmpdir(), 'oneimage-provenance-'))
-        const uploadPath = join(directory, basename(part.filename) || 'upload.bin')
+        const uploadPath = join(directory, 'upload.bin')
         try {
           await pipeline(part.file, createWriteStream(uploadPath, { flags: 'wx', mode: 0o600 }))
           if (part.file.truncated) return reply.code(413).send({ error: { code: 'payload-too-large', retryable: false, message: OVERSIZE_MESSAGE } })

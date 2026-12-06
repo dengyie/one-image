@@ -51,7 +51,7 @@ export const Tag: React.FC<TagProps> = ({ label, tone = "neutral", size = "md", 
 
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={`${cls} cursor-pointer transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500`}>
+      <button type="button" onClick={onClick} className={`${cls} cursor-pointer transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}>
         {content}
       </button>
     );

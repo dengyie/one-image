@@ -932,4 +932,71 @@ describe('per-model route semantics', () => {
     expect(body.providers[0].defaultModel).toBe('img-model-1')
     expect(body.video.providers[0].defaultModel).toBe('grok-imagine-video')
   })
+
+  it('blocks 3xx media download redirects targeting private or non-https hosts', async () => {
+    const seenUrls: string[] = []
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const target = String(input)
+      seenUrls.push(target)
+      if (target.endsWith('/images/generations')) {
+        return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/out.png' }] }), { status: 200 })
+      }
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:9000/secret.png' },
+      })
+    })
+    const { app } = createApp([provider()], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/imagegen',
+      payload: { provider: 'test', model: 'img-model-1', prompt: 'p' },
+    })
+    expect(res.statusCode).toBe(502)
+    expect(JSON.parse(res.body).message).toContain('不被允许的图片地址')
+    expect(seenUrls.some((u) => u.includes('127.0.0.1'))).toBe(false)
+  })
+
+  it('surfaces mid-stream media download errors instead of returning truncated bytes', async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const target = String(input)
+      if (target.endsWith('/images/generations')) {
+        return new Response(JSON.stringify({ data: [{ url: 'https://cdn.example/out.png' }] }), { status: 200 })
+      }
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+          controller.error(new DOMException('The operation timed out.', 'TimeoutError'))
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'image/png' } })
+    })
+    const { app } = createApp([provider()], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/imagegen',
+      payload: { provider: 'test', model: 'img-model-1', prompt: 'p' },
+    })
+    expect(res.statusCode).toBe(504)
+    expect(JSON.parse(res.body).error).toBe('upstream_timeout')
+  })
+
+  it('excludes video-only providers from image capabilities providers list', async () => {
+    const { app } = createApp([
+      provider({ id: 'img-p', models: ['img-model-1'], modelSpecs: [spec({ id: 'img-model-1' })] }),
+      provider({
+        id: 'vid-only',
+        models: ['grok-imagine-video'],
+        defaultModel: 'grok-imagine-video',
+        modelSpecs: [spec({ id: 'grok-imagine-video', dialect: 'openai-chat-video' })],
+      }),
+    ])
+    const caps = await app.inject({ method: 'GET', url: '/api/v1/imagegen/capabilities' })
+    expect(caps.statusCode).toBe(200)
+    const body = JSON.parse(caps.body)
+    expect(body.providers).toHaveLength(1)
+    expect(body.providers[0].id).toBe('img-p')
+    expect(body.video.providers).toHaveLength(1)
+    expect(body.video.providers[0].id).toBe('vid-only')
+  })
 })

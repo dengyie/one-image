@@ -550,7 +550,7 @@ export const ImageGenModal: React.FC<ImageGenModalProps> = ({
                 ) : (
                   <>
                     {reference ? (
-                      <div className="flex items-center gap-3">
+                      <div className="oi-media-reveal flex items-center gap-3">
                         <img
                           src={`data:${reference.mimeType};base64,${reference.base64}`}
                           alt="参考图"

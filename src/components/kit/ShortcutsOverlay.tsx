@@ -1,6 +1,8 @@
 // Source: awesome-ui llms.txt #40
 import React, { useEffect, useMemo, useState } from "react";
 import { UiIcon } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
+import { usePresence } from "../../application/use-presence";
 
 export interface ShortcutItem {
   /** Individual keycaps, e.g. ["⌘", "K"] or ["↑", "↓"]. */
@@ -48,17 +50,8 @@ export const ShortcutsOverlay: React.FC<ShortcutsOverlayProps> = ({
     if (isOpen) setQuery("");
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose?.();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+  useEscapeHandler(isOpen, () => onClose?.());
+  const { mounted, exiting } = usePresence(isOpen, 130);
 
   // Normalize: flat list → groups by item.group (or "General").
   const normalized = useMemo<ShortcutGroup[]>(() => {
@@ -88,18 +81,18 @@ export const ShortcutsOverlay: React.FC<ShortcutsOverlayProps> = ({
 
   const total = useMemo(() => normalized.reduce((sum, group) => sum + group.items.length, 0), [normalized]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[10vh] backdrop-blur-sm"
+      className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4 pt-[10vh] backdrop-blur-sm`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onClick={onClose}
+      onClick={() => isOpen && onClose?.()}
     >
       <div
-        className={`flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl ${className}`}
+        className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-zinc-100 dark:border-zinc-800 px-4 py-3">
@@ -159,7 +152,7 @@ export const ShortcutsOverlay: React.FC<ShortcutsOverlayProps> = ({
         <div className="flex items-center justify-end gap-3 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 px-4 py-2 text-[10px] text-zinc-400">
           <span className="flex items-center gap-1">
             <Kbd>esc</Kbd>
-            <span>Close</span>
+            <span>关闭</span>
           </span>
         </div>
       </div>

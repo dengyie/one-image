@@ -43,7 +43,7 @@ export const ImageListPanel: React.FC<ImageListPanelProps> = ({
       data-testid="image-list-panel"
       className={`absolute left-3 top-20 bottom-28 z-30 w-[108px] flex flex-col ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
     >
-      <LiquidGlass variant="card" intensity="regular" interactive={false} glareOpacity={0.12} className="h-full flex flex-col !rounded-2xl overflow-hidden">
+      <LiquidGlass variant="card" intensity="regular" interactive={false} glareOpacity={0.12} className="h-full flex flex-col !p-0 !rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5 border-b border-zinc-200/70 dark:border-zinc-800/80 shrink-0">
           <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">图片</span>
           <Tag label={String(images.length)} tone="neutral" size="sm" />
@@ -52,7 +52,7 @@ export const ImageListPanel: React.FC<ImageListPanelProps> = ({
           {images.map((img) => {
             const active = img.rootId === activeRootId
             return (
-              <div key={img.rootId} className="relative group shrink-0">
+              <div key={img.rootId} className="relative group/thumb shrink-0">
                 <button
                   type="button"
                   disabled={disabled}
@@ -94,7 +94,7 @@ export const ImageListPanel: React.FC<ImageListPanelProps> = ({
                       e.stopPropagation()
                       onClose(img.rootId)
                     }}
-                    className="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-zinc-700/90 dark:bg-zinc-700 hover:bg-rose-500 text-white shadow-md transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    className="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-zinc-700/90 dark:bg-zinc-700 hover:bg-rose-500 text-white shadow-md transition-all opacity-90 sm:opacity-0 sm:group-hover/thumb:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 cursor-pointer"
                   >
                     <UiIcon name="x" size={11} />
                   </button>

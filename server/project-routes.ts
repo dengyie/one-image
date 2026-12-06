@@ -116,17 +116,39 @@ export function registerProjectRoutes(app: FastifyInstance, db: DatabaseSync, op
       state_json,
     } = request.body || {}
 
-    if (!title || !original_filename || !thumbnail_data || !state_json) {
+    if (
+      typeof title !== 'string' || !title.trim() ||
+      typeof original_filename !== 'string' || !original_filename.trim() ||
+      typeof thumbnail_data !== 'string' || !thumbnail_data ||
+      typeof state_json !== 'string' || !state_json
+    ) {
       return reply.status(400).send({
         error: 'missing_fields',
         message: '项目标题、原文件名、缩略图与编辑状态不能为空',
       })
     }
 
+    if (
+      incomingId !== undefined &&
+      (typeof incomingId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(incomingId))
+    ) {
+      return reply.status(400).send({
+        error: 'invalid_project_id',
+        message: '项目 ID 格式无效',
+      })
+    }
+
+    const width = dimensions_width === undefined ? 0 : Number(dimensions_width)
+    const height = dimensions_height === undefined ? 0 : Number(dimensions_height)
+    if (!Number.isFinite(width) || width < 0 || !Number.isFinite(height) || height < 0) {
+      return reply.status(400).send({
+        error: 'invalid_dimensions',
+        message: '画布尺寸参数无效',
+      })
+    }
+
     const now = Date.now()
     const projectId = incomingId || `proj_${randomBytes(12).toString('hex')}`
-    const width = Number(dimensions_width) || 0
-    const height = Number(dimensions_height) || 0
 
     // Check if project exists and belongs to user
     const checkStmt = db.prepare(`
@@ -137,10 +159,10 @@ export function registerProjectRoutes(app: FastifyInstance, db: DatabaseSync, op
     // Per-user quota: a new draft consumes one slot and its full size; an
     // update only pays the delta over the stored row.
     const incomingBytes = projectBytes({
-      title: String(title),
-      original_filename: String(original_filename),
-      thumbnail_data: String(thumbnail_data),
-      state_json: String(state_json),
+      title,
+      original_filename,
+      thumbnail_data,
+      state_json,
     })
     const stats = getUserStorageStats(db, user.id)
     if (existing) {

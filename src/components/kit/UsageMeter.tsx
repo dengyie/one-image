@@ -1,6 +1,7 @@
 // Source: awesome-ui llms.txt #66
 import React from "react";
 import { UiIcon } from "./UiIcon";
+import { AnimatedCounter } from "./AnimatedCounter";
 
 export type UsageMeterTone = "ok" | "warning" | "danger";
 
@@ -45,14 +46,16 @@ export const UsageMeter: React.FC<UsageMeterProps> = ({
     <div className={`rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">{label}</p>
-        <p className={`text-xs font-bold tabular-nums ${styles.text}`}>{percent}%</p>
+        <p className={`text-xs font-bold tabular-nums ${styles.text}`}>
+          <AnimatedCounter target={percent} start={percent} duration={480} suffix="%" />
+        </p>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
         <div className={`h-full rounded-full transition-[width] duration-500 ${styles.bar}`} style={{ width: `${ratio * 100}%` }} />
       </div>
       <div className="mt-1.5 flex items-center justify-between text-[10.5px] tabular-nums text-zinc-500 dark:text-zinc-400">
         <span>
-          {used.toLocaleString()} / {limit.toLocaleString()}
+          <AnimatedCounter target={used} start={used} duration={480} formatValue={(n) => n.toLocaleString()} /> / {limit.toLocaleString()}
           {unit && ` ${unit}`}
         </span>
         {showLegend && remaining > 0 && (

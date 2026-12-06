@@ -1,6 +1,7 @@
 // Source: awesome-ui llms.txt #47
 import React, { useEffect, useRef, useState } from "react";
 import { UiIcon, type UiIconName } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
 
 export interface Account {
   id: string;
@@ -61,19 +62,16 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
     onOpenChange?.(next);
   };
 
+  useEscapeHandler(open, () => setOpenState(false));
+
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpenState(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenState(false);
-    };
     document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
 
@@ -86,9 +84,9 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
         onClick={() => setOpenState(!open)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+        className="flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 cursor-pointer"
       >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
           {current.avatar ? (
             <img src={current.avatar} alt="" className="h-full w-full object-cover" />
           ) : (
@@ -108,7 +106,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
         <div
           role="menu"
           aria-label="账号菜单"
-          className={`oi-zoom-in absolute ${align === "right" ? "right-0" : "left-0"} z-50 mt-1.5 w-60 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
+          className={`oi-scale-pop absolute ${align === "right" ? "right-0" : "left-0"} z-50 mt-1.5 w-60 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
           <ul className="max-h-64 overflow-y-auto py-1">
             {accounts.map((account) => {
@@ -123,7 +121,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
                       onSwitch?.(account);
                       setOpenState(false);
                     }}
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:hover:bg-zinc-800/60"
+                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 dark:hover:bg-zinc-800/60"
                   >
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">
                       {account.avatar ? (
@@ -140,7 +138,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = ({
                         {[account.role, account.plan].filter(Boolean).join(" · ") || account.email}
                       </span>
                     </span>
-                    {active && <UiIcon name="check" size={12} className="shrink-0 text-indigo-600 dark:text-indigo-400" />}
+                    {active && <UiIcon name="check" size={12} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
                   </button>
                 </li>
               );

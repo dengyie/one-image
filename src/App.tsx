@@ -539,6 +539,7 @@ export function App() {
       }
 
       setErrorMessage(null)
+      const prevRootId = activeRootIdRef.current
       const rootId = createDraftId()
       beginSwitchHint('open')
       switchActiveRoot(rootId)
@@ -552,13 +553,15 @@ export function App() {
           state: createEditorState(decoded.width, decoded.height),
         }
       })
-      if (opened) {
-        setOpenImages((prev) => [
-          ...prev,
-          { rootId, name: nextFile.name, size: nextFile.size, url: URL.createObjectURL(nextFile), ...dims },
-        ])
-        showToast(`已载入 ${nextFile.name}，完全在本地处理`, 'success')
+      if (!opened) {
+        switchActiveRoot(prevRootId)
+        return
       }
+      setOpenImages((prev) => [
+        ...prev,
+        { rootId, name: nextFile.name, size: nextFile.size, url: URL.createObjectURL(nextFile), ...dims },
+      ])
+      showToast(`已载入 ${nextFile.name}，完全在本地处理`, 'success')
     },
     [documentSwitcher, showToast, setRootOriginal, switchActiveRoot, beginSwitchHint, openImages, isSmartErasing]
   )
@@ -1194,6 +1197,7 @@ export function App() {
         showToast(`工作集最多同时打开 ${MAX_OPEN_IMAGES} 张图片，请先在左侧列表移除部分图片`, 'info')
         return
       }
+      const prevRootId = activeRootIdRef.current
       beginSwitchHint('open')
       switchActiveRoot(local.id)
       let dims = { width: 0, height: 0 }
@@ -1206,7 +1210,10 @@ export function App() {
         },
         'restore'
       )
-      if (!restored) return
+      if (!restored) {
+        switchActiveRoot(prevRootId)
+        return
+      }
       setOpenImages((prev) =>
         prev.some((img) => img.rootId === local.id)
           ? prev
@@ -1811,6 +1818,7 @@ export function App() {
         onRevert={handleRevert}
         onZoomIn={() => setZoomScale((s) => clampZoom(s * 1.25))}
         onZoomOut={() => setZoomScale((s) => clampZoom(s * 0.8))}
+        onZoomTo={(percent) => setZoomScale(clampZoom(percent / 100))}
         onZoomReset={() => {
           if (isNearActualSize(zoomScale)) {
             frameToFit()
@@ -1871,6 +1879,7 @@ export function App() {
               eraseMaskShape={eraseMaskShape}
               eraseBrushSize={eraseBrushSize}
               eraseDrawingEnabled={activeTool === 'watermark' && watermarkTab === 'erase'}
+              isSmartErasing={isSmartErasing}
             />
           </main>
 
@@ -1942,6 +1951,7 @@ export function App() {
               onEraseBrushSizeSelect: setEraseBrushSize,
               onEraseModeSelect: setEraseMode,
               onClearEraseRegions: handleClearEraseRegions,
+              activeTab: watermarkTab,
               onTabChange: setWatermarkTab,
             }}
             compress={{
@@ -2036,13 +2046,39 @@ export function App() {
             setRegenSeed(null)
             void (async () => {
               // Each opened image pushes the previous one into the undo tree,
-              // so a multi-image batch stays fully walkable.
-              for (const file of files) {
-                await documentSwitcher.openDocument(file, (decoded) => ({
-                  docId: createDraftId(),
-                  file,
-                  state: createEditorState(decoded.width, decoded.height),
-                }))
+              // so a multi-image batch stays fully walkable; when starting from
+              // an empty workspace, bootstrap a standalone root for openImages
+              // and 原图对比 first.
+              for (const genFile of files) {
+                if (!activeRootIdRef.current) {
+                  const rootId = createDraftId()
+                  beginSwitchHint('open')
+                  switchActiveRoot(rootId)
+                  let dims = { width: 0, height: 0 }
+                  const opened = await documentSwitcher.openStandaloneDocument(genFile, (decoded) => {
+                    setRootOriginal(rootId, decoded)
+                    dims = { width: decoded.width, height: decoded.height }
+                    return {
+                      docId: rootId,
+                      file: genFile,
+                      state: createEditorState(decoded.width, decoded.height),
+                    }
+                  })
+                  if (opened) {
+                    setOpenImages((prev) => [
+                      ...prev,
+                      { rootId, name: genFile.name, size: genFile.size, url: URL.createObjectURL(genFile), ...dims },
+                    ])
+                  } else {
+                    switchActiveRoot(null)
+                  }
+                } else {
+                  await documentSwitcher.openDocument(genFile, (decoded) => ({
+                    docId: createDraftId(),
+                    file: genFile,
+                    state: createEditorState(decoded.width, decoded.height),
+                  }))
+                }
               }
               showToast(describeImageGenOutcome(outcome, files.length), outcome.failed > 0 ? 'info' : 'success')
             })()

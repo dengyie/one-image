@@ -143,7 +143,7 @@ export function registerImagegenRoutes(app: FastifyInstance, db: DatabaseSync, o
     const video = videoProviders()
     return reply.status(200).send({
       enabled: true,
-      providers: providers.map(publicProvider),
+      providers: imageProviders().map(publicProvider),
       ...(video.length > 0 ? { video: { providers: video } } : {}),
     })
   })

@@ -38,7 +38,7 @@ export default function VisionAnalysisCard({
             type="button"
             data-vision-section-heading={section.heading}
             onClick={() => onSectionClick?.(section)}
-            className="mb-2 text-left text-sm font-semibold text-zinc-900 transition-colors hover:text-indigo-600 dark:text-zinc-50 dark:hover:text-indigo-400"
+            className="mb-2 text-left text-sm font-semibold text-zinc-900 transition-colors hover:text-emerald-600 dark:text-zinc-50 dark:hover:text-emerald-400"
           >
             {section.heading}
           </button>

@@ -29,30 +29,39 @@ const ToastCard: React.FC<{
 }> = ({ toast, duration, onDismiss }) => {
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
-  // 100 → 0 over `duration` ms; paused while hovering. duration <= 0 = sticky.
-  const [remaining, setRemaining] = useState(duration > 0 ? 100 : 0);
+  const remainingRef = useRef<number>(duration);
+  const startedAtRef = useRef<number>(0);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    remainingRef.current = duration;
+  }, [toast.id, duration]);
+
+  useEffect(() => {
     if (duration <= 0) return;
-    if (paused) return;
-    const started = Date.now();
-    const remainingPct = remaining;
-    const total = (duration * remainingPct) / 100;
-    if (total <= 0) return;
-    const timer = setTimeout(() => {
-      setRemaining(0);
+    if (paused) {
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
+      }
+      return;
+    }
+    const left = remainingRef.current;
+    if (left <= 0) {
       onDismissRef.current?.(toast.id);
-    }, total);
-    const raf = setInterval(() => {
-      const left = Math.max(0, remainingPct - ((Date.now() - started) / total) * remainingPct);
-      setRemaining(left);
-    }, 100);
+      return;
+    }
+    startedAtRef.current = Date.now();
+    const timer = setTimeout(() => {
+      onDismissRef.current?.(toast.id);
+    }, left);
     return () => {
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
+      }
       clearTimeout(timer);
-      clearInterval(raf);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toast.id, duration, paused]);
 
   const meta = TYPE_META[toast.type || "info"] || TYPE_META.info;
@@ -69,7 +78,7 @@ const ToastCard: React.FC<{
       <button
         type="button"
         onClick={() => onDismiss?.(toast.id)}
-        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors shrink-0"
+        className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors shrink-0 cursor-pointer"
         aria-label="关闭通知"
       >
         <UiIcon name="x" size={14} />
@@ -77,8 +86,13 @@ const ToastCard: React.FC<{
       {duration > 0 && (
         <span
           aria-hidden="true"
-          className={`absolute bottom-0 left-0 h-0.5 ${meta.bar} transition-[width] duration-100 ease-linear`}
-          style={{ width: `${remaining}%` }}
+          className={`oi-toast-countdown absolute bottom-0 left-0 right-0 h-0.5 ${meta.bar}`}
+          style={
+            {
+              "--oi-toast-duration": `${duration}ms`,
+              animationPlayState: paused ? "paused" : "running",
+            } as React.CSSProperties
+          }
         />
       )}
     </div>
@@ -94,7 +108,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({
   if (toasts.length === 0) return null;
   return (
     <div
-      className={`fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] ${className}`}
+      className={`fixed bottom-4 right-4 z-[70] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] ${className}`}
       aria-live="polite"
     >
       {toasts.map((t) => (

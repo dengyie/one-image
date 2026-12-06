@@ -159,7 +159,7 @@ const paths: Record<UiIconName, React.ReactNode> = {
   redo: <><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13" /></>,
   "rotate-cw": <><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4" /><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></>,
   "flip-horizontal": <><path d="m3 7 5 5-5 5V7Z" /><path d="m21 7-5 5 5 5V7Z" /><line x1="12" y1="3" x2="12" y2="21" strokeDasharray="2 2" /></>,
-  "flip-vertical": <><path d="m7 3 5 5 5-5H7Z" /><path d="m7 21 5-5 5-5H7Z" /><line x1="3" y1="12" x2="21" y2="12" strokeDasharray="2 2" /></>,
+  "flip-vertical": <><path d="m7 3 5 5 5-5H7Z" /><path d="m7 21 5-5 5 5H7Z" /><line x1="3" y1="12" x2="21" y2="12" strokeDasharray="2 2" /></>,
   circle: <circle cx="12" cy="12" r="9" />,
   maximize: <><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></>,
   "zoom-in": <><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /><line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" /></>,

@@ -30,12 +30,12 @@ const TONE: Record<
 > = {
   info: {
     icon: "info",
-    iconClass: "text-indigo-500",
-    wrapClass: "border-indigo-200 bg-indigo-50 dark:border-indigo-900/60 dark:bg-indigo-950/40",
-    titleClass: "text-indigo-800 dark:text-indigo-200",
-    bodyClass: "text-indigo-700 dark:text-indigo-300",
-    actionClass: "text-indigo-600 hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200",
-    dismissClass: "text-indigo-400 hover:text-indigo-600 dark:text-indigo-500 dark:hover:text-indigo-300",
+    iconClass: "text-sky-500",
+    wrapClass: "border-sky-200 bg-sky-50 dark:border-sky-900/60 dark:bg-sky-950/40",
+    titleClass: "text-sky-800 dark:text-sky-200",
+    bodyClass: "text-sky-700 dark:text-sky-300",
+    actionClass: "text-sky-600 hover:text-sky-700 dark:text-sky-300 dark:hover:text-sky-200",
+    dismissClass: "text-sky-400 hover:text-sky-600 dark:text-sky-500 dark:hover:text-sky-300",
     role: "status",
   },
   success: {
@@ -97,7 +97,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
           <button
             type="button"
             onClick={onAction}
-            className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${styles.actionClass}`}
+            className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${styles.actionClass}`}
           >
             {actionText}
           </button>
@@ -107,7 +107,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
             type="button"
             aria-label="关闭提示"
             onClick={onDismiss}
-            className={`rounded p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${styles.dismissClass}`}
+            className={`rounded p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${styles.dismissClass}`}
           >
             <UiIcon name="x" size={13} />
           </button>

@@ -71,6 +71,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   className = "",
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,23 +125,33 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
             openPicker();
           }
         }}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          if (disabled) return;
+          dragDepthRef.current += 1;
+          setDragging(true);
+        }}
         onDragOver={(e) => {
           e.preventDefault();
-          if (!disabled) setDragging(true);
+          if (!disabled && !dragging) setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={() => {
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) setDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          dragDepthRef.current = 0;
           setDragging(false);
           if (!disabled) handleFiles(e.dataTransfer?.files ?? null);
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-[background-color,border-color,color,transform,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
           dragging
-            ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+            ? "scale-[1.01] border-emerald-500 bg-emerald-50/80 shadow-sm dark:bg-emerald-950/35"
             : "border-zinc-300/80 dark:border-zinc-700 hover:border-emerald-400/70 dark:hover:border-emerald-600/60"
         } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+        <span className={`flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition-transform duration-200 ${dragging ? "-translate-y-0.5 scale-110" : ""}`}>
           <UiIcon name="upload" size={18} />
         </span>
         <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">

@@ -467,9 +467,19 @@ function applySharpen(context: CanvasRenderingContext2D | OffscreenCanvasRenderi
   // ~17MB array per rAF frame during slider sweeps.
   const key = `${width}x${height}`
   let source = sharpenScratch.get(key)
+  if (source) {
+    // Refresh insertion order for simple LRU eviction.
+    sharpenScratch.delete(key)
+    sharpenScratch.set(key, source)
+  }
   if (!source || source.length !== image.data.length) {
     source = new Uint8ClampedArray(image.data.length)
     sharpenScratch.set(key, source)
+    while (sharpenScratch.size > MAX_SHARPEN_SCRATCH_ENTRIES) {
+      const oldest = sharpenScratch.keys().next().value
+      if (oldest === undefined) break
+      sharpenScratch.delete(oldest)
+    }
   }
   source.set(image.data)
   const strength = Math.min(1, amount / 100)
@@ -484,6 +494,7 @@ function applySharpen(context: CanvasRenderingContext2D | OffscreenCanvasRenderi
   context.putImageData(image, x, y)
 }
 
+const MAX_SHARPEN_SCRATCH_ENTRIES = 2
 const sharpenScratch = new Map<string, Uint8ClampedArray>()
 
 // Tile-watermark stamps keyed by their visual parameters (bounded — a

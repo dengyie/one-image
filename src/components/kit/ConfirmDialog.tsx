@@ -1,6 +1,8 @@
 // Source: awesome-ui llms.txt #39
 import React, { useEffect, useState } from "react";
 import { UiIcon } from "./UiIcon";
+import { useEscapeHandler } from "../../application/escape-stack";
+import { usePresence } from "../../application/use-presence";
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -32,9 +34,9 @@ const TONE_META = {
     icon: "alert-triangle" as const,
   },
   default: {
-    chip: "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400",
+    chip: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400",
     button:
-      "bg-indigo-600 hover:bg-indigo-500 focus-visible:ring-indigo-500",
+      "bg-emerald-600 hover:bg-emerald-500 focus-visible:ring-emerald-500",
     icon: "info" as const,
   },
 };
@@ -54,24 +56,16 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 }) => {
   const [typed, setTyped] = useState("");
 
+  const { mounted, exiting } = usePresence(isOpen, 140);
+
   // Reset the type-to-confirm input every time the dialog opens.
   useEffect(() => {
     if (isOpen) setTyped("");
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !loading) {
-        e.preventDefault();
-        onCancel?.();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [isOpen, loading, onCancel]);
+  useEscapeHandler(isOpen && !loading, () => onCancel?.());
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const meta = TONE_META[tone] || TONE_META.default;
   const blocked = Boolean(requireText) && typed !== requireText;
@@ -79,14 +73,14 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className={`${exiting ? "oi-fade-out" : "oi-fade-in"} fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onClick={() => !loading && onCancel?.()}
+      onClick={() => isOpen && !loading && onCancel?.()}
     >
       <div
-        className={`w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-2xl ${className}`}
+        className={`${exiting ? "oi-zoom-out" : "oi-zoom-in"} w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5 shadow-2xl ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -112,7 +106,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               onChange={(e) => setTyped(e.target.value)}
               placeholder={requireText}
               autoFocus
-              className="w-full rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         )}

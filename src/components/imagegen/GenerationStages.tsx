@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { UiIcon, type UiIconName } from '../ui/UiIcon'
-import { StreamingProgressBar } from '../kit'
+import { AgentStepTimeline, StreamingProgressBar, type AgentStep } from '../kit'
 
 /**
  * The generation wait state, designed against the "did it hang?" anxiety:
@@ -63,12 +63,24 @@ export const GenerationStages: React.FC<GenerationStagesProps> = ({ timeoutMs, c
     return () => window.clearInterval(timer)
   }, [])
 
-  const ladder = stages?.map((stage) => ({ ...stage, label: () => stage.label }))
+  const ladder = stages?.map((stage) => ({ ...stage, label: () => stage.label })) ?? STAGES
   const current = resolveStage(elapsedMs, timeoutMs, count, ladder)
   const seconds = Math.floor(elapsedMs / 1000)
+  const budget = Math.max(timeoutMs, 5_000)
+  const timelineSteps: AgentStep[] = ladder.map((stage, idx) => {
+    const stageAtMs = stage.at * budget
+    const nextAtMs = idx < ladder.length - 1 ? ladder[idx + 1].at * budget : Number.POSITIVE_INFINITY
+    const status: AgentStep['status'] =
+      elapsedMs >= nextAtMs ? 'done' : elapsedMs >= stageAtMs ? 'running' : 'pending'
+    return {
+      id: idx,
+      title: stage.label(count),
+      status,
+    }
+  })
 
   return (
-    <div className="flex flex-col gap-2 w-full px-4" data-testid="generation-stages">
+    <div className="flex flex-col gap-2.5 w-full px-4 py-2" data-testid="generation-stages">
       <div className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200 font-medium">
         <UiIcon name={current.icon} className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 generation-stage-icon" />
         <span key={current.atMs} className="generation-stage-label">{current.label}</span>
@@ -77,7 +89,8 @@ export const GenerationStages: React.FC<GenerationStagesProps> = ({ timeoutMs, c
         </span>
       </div>
 
-      {/* #26 StreamingProgressBar */}
+      {/* #28 AgentStepTimeline + #26 StreamingProgressBar */}
+      <AgentStepTimeline steps={timelineSteps} compact className="px-0.5" />
       <StreamingProgressBar value={current.progress} status="streaming" />
 
       {current.overBudget && (
@@ -110,12 +123,12 @@ export const GenerationPreview: React.FC<GenerationPreviewProps> = ({ size, vide
   const aspect = aspectOf(size) ?? (video ? '16 / 9' : undefined)
   return (
     <div
-      className="relative w-full max-w-[300px] mx-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100/70 dark:bg-zinc-800/40 overflow-hidden"
-      style={aspect ? { aspectRatio: aspect } : { height: 156 }}
+      className="oi-gen-glow relative w-full max-w-[300px] mx-auto rounded-2xl border border-emerald-500/25 dark:border-emerald-400/25 bg-zinc-100/80 dark:bg-zinc-800/50 overflow-hidden"
+      style={aspect ? { aspectRatio: aspect, minHeight: 196 } : { minHeight: 196 }}
       data-testid="generation-preview"
     >
       <div className="absolute inset-0 generation-shimmer" />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+      <div className="relative z-10 flex flex-col items-center justify-center gap-2 min-h-[196px] py-2">
         {children ?? (
           <UiIcon name="sparkles" className="w-5 h-5 text-emerald-500 generation-sparkle" />
         )}

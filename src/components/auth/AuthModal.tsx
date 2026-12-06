@@ -101,6 +101,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       setError('请输入邮箱验证码')
       return
     }
+    if (password.length < 8 || password.length > 128) {
+      setError('密码长度需在 8-128 位之间')
+      return
+    }
     setLoading(true)
     setError(null)
     const res = await registerUser(username, email, password, emailCode.trim(), nickname || undefined)
@@ -236,13 +240,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               />
             </FormField>
 
-            <FormField label="设置密码" htmlFor="auth-reg-password" required hint="至少 6 位安全密码">
+            <FormField label="设置密码" htmlFor="auth-reg-password" required hint="8-128 位安全密码">
               <input
                 id="auth-reg-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="至少 6 位"
+                placeholder="至少 8 位"
                 className={inputClass}
               />
             </FormField>

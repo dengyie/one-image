@@ -43,6 +43,7 @@ export interface WatermarkSubToolbarProps {
   onEraseBrushSizeSelect: (size: number) => void
   onEraseModeSelect: (mode: SmartEraseMode) => void
   onClearEraseRegions?: () => void
+  activeTab?: WatermarkTab
   onTabChange?: (tab: WatermarkTab) => void
 }
 
@@ -103,11 +104,13 @@ export const WatermarkSubToolbar: React.FC<WatermarkSubToolbarProps> = ({
   onEraseBrushSizeSelect,
   onEraseModeSelect,
   onClearEraseRegions,
+  activeTab,
   onTabChange,
 }) => {
-  const [tab, setTab] = useState<WatermarkTab>('add')
+  const [innerTab, setInnerTab] = useState<WatermarkTab>('add')
+  const tab = activeTab ?? innerTab
   const selectTab = (next: WatermarkTab) => {
-    setTab(next)
+    if (activeTab === undefined) setInnerTab(next)
     onTabChange?.(next)
   }
 

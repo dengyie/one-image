@@ -11,8 +11,10 @@ import {
   Tag,
   ThemeToggle,
   Tooltip,
+  ZoomControlBar,
   type AccountSwitcherMenuItem,
 } from '../kit'
+import { useEscapeHandler } from '../../application/escape-stack'
 
 export interface StudioTopBarProps {
   hasImage: boolean
@@ -46,6 +48,7 @@ export interface StudioTopBarProps {
   onRevert?: () => void
   onZoomIn?: () => void
   onZoomOut?: () => void
+  onZoomTo?: (percent: number) => void
   onZoomReset?: () => void
   onCompareStart?: () => void
   onCompareEnd?: () => void
@@ -87,6 +90,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   onRevert,
   onZoomIn,
   onZoomOut,
+  onZoomTo,
   onZoomReset,
   onCompareStart,
   onCompareEnd,
@@ -99,6 +103,8 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
   const exportMenuRef = useRef<HTMLDivElement>(null)
   const isMac = isMacPlatform()
 
+  useEscapeHandler(showExportMenu, () => setShowExportMenu(false))
+
   useEffect(() => {
     if (!showExportMenu) return undefined
     const handleOutside = (e: MouseEvent) => {
@@ -106,14 +112,9 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
         setShowExportMenu(false)
       }
     }
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowExportMenu(false)
-    }
     document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('keydown', handleKey)
     return () => {
       document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('keydown', handleKey)
     }
   }, [showExportMenu])
 
@@ -278,34 +279,26 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                 </button>
               </Tooltip>
 
-              {/* Lightweight Dual-Theme Zoom Controls */}
-              <div className="hidden sm:flex items-center gap-0.5 pl-0.5">
-                <button
-                  type="button"
-                  onClick={onZoomOut}
-                  aria-label="缩小"
-                  title="缩小"
-                  className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <UiIcon name="zoom-out" size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={onZoomReset}
-                  title="切换适应窗口 / 100%"
-                  className="px-1.5 py-0.5 rounded-md text-[11px] font-mono text-zinc-700 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 transition-colors min-w-[42px] text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  {zoomPercent}%
-                </button>
-                <button
-                  type="button"
-                  onClick={onZoomIn}
-                  aria-label="放大"
-                  title="放大"
-                  className="p-1.5 rounded-full hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <UiIcon name="zoom-in" size={14} />
-                </button>
+              {/* Zoom Control Bar (#125) */}
+              <div className="hidden sm:flex items-center pl-0.5">
+                <ZoomControlBar
+                  variant="dropdown"
+                  menuPlacement="bottom"
+                  value={zoomPercent}
+                  min={10}
+                  max={400}
+                  step={15}
+                  presets={[25, 50, 100, 150, 200]}
+                  showFit
+                  fitLabel="适应 / 100%"
+                  onZoomChange={(next) => {
+                    if (onZoomTo) onZoomTo(next)
+                    else if (next > zoomPercent) onZoomIn?.()
+                    else if (next < zoomPercent) onZoomOut?.()
+                  }}
+                  onFit={onZoomReset}
+                  className="!bg-zinc-100/80 dark:!bg-zinc-800/70 !border-zinc-200/70 dark:!border-zinc-700/70 !shadow-none"
+                />
               </div>
 
               {onReplaceImage && (
@@ -429,7 +422,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
                 </button>
 
                 {showExportMenu && (
-                  <div className="oi-zoom-in absolute right-0 top-full mt-2 w-48 py-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-2xl z-50 text-xs">
+                  <div className="oi-scale-pop absolute right-0 top-full mt-2 w-48 py-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-2xl z-50 text-xs">
                     <button
                       type="button"
                       onClick={() => {

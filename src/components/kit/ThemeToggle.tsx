@@ -56,17 +56,23 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
   };
 
   useEffect(() => {
-    let saved: ThemeMode = "dark";
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw === "auto" || raw === "light" || raw === "dark") saved = raw;
-    } catch {
-      // Ignore storage access failure
+    let initial: ThemeMode = value ?? "dark";
+    if (value === undefined) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw === "auto" || raw === "light" || raw === "dark") initial = raw;
+      } catch {
+        // Ignore storage access failure
+      }
+      applyTheme(initial, false);
     }
-    applyTheme(saved, false);
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onSystemChange = () => {
+      if (value !== undefined) {
+        if (value === "auto") applyTheme("auto", false);
+        return;
+      }
       let current: string | null = "dark";
       try {
         current = localStorage.getItem(storageKey) || "dark";
@@ -77,7 +83,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
     };
     mq.addEventListener("change", onSystemChange);
     return () => mq.removeEventListener("change", onSystemChange);
-  }, [storageKey]);
+  }, [storageKey, value]);
 
   const btnPadding = compact ? "px-2 py-1" : "px-2.5 py-1";
 

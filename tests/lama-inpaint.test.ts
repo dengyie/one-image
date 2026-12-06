@@ -185,4 +185,38 @@ describe('warm probe contract', () => {
     expect(result.tiles).toBe(1)
     expect(result.rgba[0]).toBe(1)
   })
+
+  it('unpads rows using paddedW stride so non-512-multiple widths stay aligned across every row', async () => {
+    // 600 is not a multiple of 512, so paddedW=1024. Every non-hole pixel on
+    // rows >= 1 must still match the input gradient without horizontal shear.
+    const width = 600
+    const height = 10
+    const image = new Uint8Array(width * height * 4)
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        image[i] = x % 251
+        image[i + 1] = (y * 17 + x) % 253
+        image[i + 2] = (y * 31) % 249
+        image[i + 3] = 255
+      }
+    }
+    const mask = new Uint8Array(width * height * 4)
+    mask[(3 * width + 50) * 4] = 255
+    const state: FakeSessionState = { calls: [] }
+    const { session, tensors } = fakeSession(state, [222, 111, 44])
+    const result = await runLamaTiling(session, tensors, { width, height, image, mask })
+    expect(result.rgba.byteLength).toBe(width * height * 4)
+    // Hole pixel at (50, 3) takes synthesized RGB.
+    const holeIdx = (3 * width + 50) * 4
+    expect([result.rgba[holeIdx], result.rgba[holeIdx + 1], result.rgba[holeIdx + 2]]).toEqual([222, 111, 44])
+    // Row 5 pixel 120 must keep its exact source pixel rather than reading padded zeroes from row 0.
+    const checkIdx = (5 * width + 120) * 4
+    expect([result.rgba[checkIdx], result.rgba[checkIdx + 1], result.rgba[checkIdx + 2], result.rgba[checkIdx + 3]]).toEqual([
+      image[checkIdx],
+      image[checkIdx + 1],
+      image[checkIdx + 2],
+      255,
+    ])
+  })
 })
